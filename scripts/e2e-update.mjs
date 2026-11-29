@@ -132,6 +132,15 @@ async function buildVersion(version) {
       extraMetadata: { name: NAME, productName: NAME, version },
       directories: { output },
       mac: { notarize: false },
+      // Playwright drives the app through --inspect, which the release build's
+      // fuses refuse. Only these throwaway builds turn it back on; the rest as released.
+      electronFuses: {
+        runAsNode: false,
+        enableNodeOptionsEnvironmentVariable: false,
+        enableNodeCliInspectArguments: true,
+        enableEmbeddedAsarIntegrityValidation: true,
+        onlyLoadAppFromAsar: true
+      },
       // An array replaces electron-builder.yml's GitHub entry instead of merging into it.
       publish: [{ provider: 'generic', url: feedUrl }]
     }
@@ -189,7 +198,8 @@ try {
     // Not HFGUI_USER_DATA_DIR: under it automatic update checks are off, and
     // the relaunched app wouldn't inherit it anyway. The test app's own name
     // keeps its profile apart from hfgui's.
-    env: { ...process.env }
+    // Packaged builds install window.__hfguiTest only when asked to.
+    env: { ...process.env, HFGUI_TEST_HOOKS: '1' }
   })
   const win = await app.firstWindow()
   await win.emulateMedia({ colorScheme: null })

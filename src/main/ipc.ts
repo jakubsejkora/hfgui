@@ -1,4 +1,5 @@
 import { BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import { isAbsolute } from 'path'
 import { IPC } from '@shared/ipc'
 import { parseModelRef } from '@shared/modelRef'
 import type { DownloadRequest, Settings } from '@shared/types'
@@ -9,6 +10,30 @@ import { isSafeRelPath, isValidRepoId } from './pathSafety'
 import type { SettingsStore } from './settings'
 import { checkDiskSpace, getSystemInfo } from './system'
 
+/** The request crosses the bridge untyped; check its shape before anything trusts it. */
+function isWellFormed(req: DownloadRequest): boolean {
+  const dest = req?.destination
+  return (
+    typeof req?.repoId === 'string' &&
+    isValidRepoId(req.repoId) &&
+    typeof dest?.kind === 'string' &&
+    Object.hasOwn(adapters, dest.kind) &&
+    // Relative, it would land wherever the app happened to be started from.
+    typeof dest.baseDir === 'string' &&
+    isAbsolute(dest.baseDir) &&
+    Array.isArray(req.files) &&
+    req.files.every(
+      (f) =>
+        typeof f?.path === 'string' &&
+        isSafeRelPath(f.path) &&
+        // A NaN or negative size would poison every total it is added to.
+        Number.isFinite(f.size) &&
+        f.size >= 0 &&
+        (f.sha256 == null || typeof f.sha256 === 'string')
+    )
+  )
+}
+
 export function registerIpc(manager: DownloadManager, settings: SettingsStore, appUpdates: AppUpdates): void {
   const broadcast = manager.onEvent((ev) => {
     for (const win of BrowserWindow.getAllWindows()) {
@@ -18,15 +43,10 @@ export function registerIpc(manager: DownloadManager, settings: SettingsStore, a
   void broadcast // unsubscribed on app quit implicitly
 
   ipcMain.handle(IPC.startDownload, async (_e, req: DownloadRequest) => {
-    const adapter = adapters[req.destination.kind]
-    if (
-      !adapter ||
-      !isValidRepoId(req.repoId) ||
-      !req.destination.baseDir ||
-      !req.files.every((f) => isSafeRelPath(f.path))
-    ) {
+    if (!isWellFormed(req)) {
       return { ok: false, code: 'invalid', message: 'Invalid download request' }
     }
+    const adapter = adapters[req.destination.kind]
     if (req.destination.kind === 'custom') {
       // Remembering the folder is a convenience; failing to save it (a full
       // disk, say) must not turn into a rejected start with no message.
@@ -101,9 +121,9 @@ export function registerIpc(manager: DownloadManager, settings: SettingsStore, a
   })
   // Parsed here rather than in the renderer so the clipboard's actual contents
   // — which may be a password or anything else — never cross the bridge.
-  ipcMain.handle(IPC.readClipboardModelRef, () => {
+  ipcMain.handle(IPC.readClipboardModelRef, async () => {
     if (!settings.get().clipboardWatch) return null
-    return parseModelRef(clipboard.readText().slice(0, 2048))
+    return parseModelRef((await clipboard.readText()).slice(0, 2048))
   })
 
   ipcMain.handle(IPC.getAppUpdate, () => appUpdates.get())

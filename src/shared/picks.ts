@@ -10,7 +10,7 @@
  *   context and other apps still fit;
  * - comes with a `why` a newcomer understands — what it's good at, not a benchmark.
  *
- * picks.test.ts checks the shape; `HFGUI_NETWORK_TESTS=1 npm test` also checks
+ * discover.test.ts checks the shape; `HFGUI_NETWORK_TESTS=1 npm test` also checks
  * every repo on the Hub (exists, not gated, fits its tier).
  */
 
@@ -286,7 +286,7 @@ export const CATEGORIES: Category[] = [
   {
     id: 'embeddings',
     title: 'Embeddings',
-    blurb: 'Turn text into numbers that capture meaning, so local search and RAG find the right notes and documents.',
+    blurb: 'Turns text into numbers that capture meaning, so local search and RAG find the right notes and documents.',
     note: 'LM Studio and llama.cpp can serve these alongside a chat model.',
     popular: null,
     browse: { task: 'feature-extraction' },

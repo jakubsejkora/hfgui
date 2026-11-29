@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { mlxQuantBits, modelFacts, safetensorsSizeBytes } from './hfApi'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { getModel, getModelTree, HfApiError, mlxQuantBits, modelFacts, safetensorsSizeBytes } from './hfApi'
 
 describe('safetensorsSizeBytes', () => {
   it('sums a single-dtype repo', () => {
@@ -84,5 +84,43 @@ describe('modelFacts', () => {
       license: 'mit',
       baseModel: 'Qwen/Qwen3-4B'
     })
+  })
+})
+
+describe('Hub errors', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('surfaces an offline machine as a network error, not a raw TypeError', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+    const err = await getModel('org/model').catch((e) => e)
+    expect(err).toBeInstanceOf(HfApiError)
+    expect(err.status).toBe(0)
+    expect(err.message).toMatch(/reach Hugging Face/)
+  })
+
+  it('gives every request a deadline', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('[]', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await getModelTree('org/model', 'main')
+    expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal)
+  })
+
+  it('reports a web page served in place of the JSON as unreadable, not as a SyntaxError', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<!DOCTYPE html><p>Sign in to Wi-Fi</p>', { status: 200 })))
+    const err = await getModelTree('org/model', 'main').catch((e) => e)
+    expect(err).toBeInstanceOf(HfApiError)
+    expect(err.message).toMatch(/could not read/)
+  })
+
+  it('does not call a missing repo gated', async () => {
+    // What the Hub answers, anonymously, for a repo id that does not exist.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('{"error":"Invalid username or password."}', { status: 401 }))
+    )
+    const err = await getModel('org/no-such-model').catch((e) => e)
+    expect(err.status).toBe(401)
+    expect(err.message).not.toMatch(/gated/i)
+    expect(err.message).toMatch(/not found/i)
   })
 })

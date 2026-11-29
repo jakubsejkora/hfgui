@@ -65,8 +65,11 @@ export function ModelCard({
         </div>
         {note && <p className="line-clamp-3 text-xs leading-relaxed text-muted-foreground">{note}</p>}
         <div className="mt-auto flex w-full items-center gap-3 text-xs text-muted-foreground tabular-nums">
-          <ModelStats model={model} />
-          <span className="ml-auto flex min-w-0">
+          {/* The size is what people choose by: in a tight row a whole stat drops, never part of the size. */}
+          <span className="flex h-4 min-w-0 flex-wrap content-start items-center gap-x-3 overflow-hidden">
+            <ModelStats model={model} />
+          </span>
+          <span className="ml-auto flex shrink-0">
             <SizeLabel model={model} />
           </span>
         </div>

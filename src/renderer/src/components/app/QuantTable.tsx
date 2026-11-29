@@ -53,7 +53,7 @@ export function QuantTable({ groups, jobFor, onDownload, pendingKey, downloadDis
             <span className="font-mono text-[13px] font-semibold">{group.label}</span>
             {recommended && (
               <Tip
-                content={`The best quality-for-size that fits this Mac's ${formatBytes(sys?.totalMemoryBytes ?? 0)} of memory`}
+                content={`The best quality-for-size that fits this Mac’s ${formatBytes(sys?.totalMemoryBytes ?? 0)} of memory`}
               >
                 <Badge className="gap-1">
                   <Check className="size-3" />

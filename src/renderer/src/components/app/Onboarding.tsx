@@ -1,6 +1,7 @@
 import { Cpu, FolderOpen, KeyRound } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
 import { availableDestinations } from '@shared/destinationRules'
+import { macMemoryGB } from '@shared/discover'
 import { comfortableModelBytes } from '@shared/fit'
 import { formatBytes } from '@shared/format'
 import type { DestinationInfo, DestinationKind } from '@shared/types'
@@ -128,7 +129,7 @@ export function Onboarding() {
               {system && (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Cpu className="size-4 shrink-0" />
-                  This Mac has {formatBytes(system.totalMemoryBytes)} of memory: models up to about{' '}
+                  This Mac has {macMemoryGB(system.totalMemoryBytes)} GB of memory: models up to about{' '}
                   {formatBytes(comfortableModelBytes(system.totalMemoryBytes))} fit comfortably.
                 </p>
               )}
@@ -312,7 +313,7 @@ function AccountStep({
       ) : (
         <div>
           <Button variant="outline" onClick={() => openTokenDialog(true)}>
-            <KeyRound /> Add a token
+            <KeyRound /> Add token
           </Button>
         </div>
       )}

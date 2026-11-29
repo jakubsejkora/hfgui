@@ -1,20 +1,28 @@
 # Contributing to hfgui
 
 Thanks for helping. Bug reports, fixes and ideas are all welcome. For anything bigger than a
-fix, open an issue first so we can agree on the shape before you spend time on it.
+fix, open an issue first so we can agree on the shape before you spend time on it. Taking
+part means following the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Setup
 
-You need a Mac (the app is macOS-only) and Node.js 22 or newer.
+You need a Mac (the app is macOS-only) and Node.js 22.12 or newer.
 
 ```sh
-npm install        # also downloads Electron's binary
-npm run dev        # the app with hot reload
+npm install        # or npm ci
+npm run dev        # run it: the window hot-reloads; restart after main-process changes
 ```
 
-`npm install` runs Electron's and esbuild's install scripts; `package.json` allow-lists them
-for npm's `allowScripts` policy. If `node_modules/electron/dist` is missing afterwards, run
-`node node_modules/electron/install.js`.
+Run from source (`npm run dev`, `npm start`), hfgui keeps its settings and download list in
+a profile of its own, `~/Library/Application Support/hfgui-dev`, so it never touches an
+installed copy's and can run beside it. Set `HFGUI_USER_DATA_DIR` to use any other folder.
+
+Electron isn't downloaded by `npm install`: it fetches its binary into
+`node_modules/electron/dist` the first time a script needs it (`npm run dev`, `npm run build`),
+so that first run takes longer. If the download fails, run `npx install-electron` to retry.
+The one install script the project needs is esbuild's, allow-listed in `package.json`
+(`allowScripts`). npm's note about the install scripts it skipped (electron-winstaller,
+fsevents) is expected and harmless.
 
 ## Checks
 
@@ -25,6 +33,16 @@ npm run build      # production bundles into out/
 ```
 
 CI runs all three on every pull request.
+
+`npm test` reports about 60 tests as skipped. They aren't failures: they are live checks
+against the Hub (every Discover pick exists, isn't gated and fits its memory size; every
+model Private inference suggests exists), and they only run when asked:
+
+```sh
+HFGUI_NETWORK_TESTS=1 npx vitest run src/shared/discover.test.ts src/renderer/src/views/privateInferenceData.test.ts
+```
+
+The Live Hub checks workflow runs the same thing every week.
 
 ### End-to-end tests
 
@@ -96,7 +114,9 @@ Hub: that it exists, isn't gated, and fits the memory size it's picked for.
 ## Pull requests
 
 - Keep each PR to one change, and say why as well as what.
-- UI changes: include screenshots in light and dark (`node scripts/screenshot.mjs`).
+- UI changes: include screenshots in light and dark
+  (`npm run build && node scripts/screenshot.mjs /tmp/shots both`). The Settings shot shows
+  your real folder paths: leave it out or crop them.
 - Don't bump the version; releases do that.
 
 By contributing, you agree that your contributions are licensed under the

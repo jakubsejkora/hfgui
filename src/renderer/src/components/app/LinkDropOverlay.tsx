@@ -55,7 +55,7 @@ export function LinkDropOverlay() {
       const ref =
         parseUriList(dt.getData('text/uri-list')) ?? parseModelRef(dt.getData('text/plain'))
       if (ref) openModel(ref.repoId)
-      else toast('error', "That isn't a link to a Hugging Face model.")
+      else toast('error', 'That isn’t a link to a Hugging Face model.')
     }
 
     document.addEventListener('dragenter', onEnter)

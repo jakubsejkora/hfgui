@@ -2,7 +2,18 @@ import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LINK_MIN_BYTES, gitBlobOid, isCosmetic, planUpdate, relinkCopy, removeEmptyTree, shareFile, versionedName, type LatestVersion } from './updates'
+import {
+  LINK_MIN_BYTES,
+  gitBlobOid,
+  isCosmetic,
+  planRebase,
+  planUpdate,
+  relinkCopy,
+  removeEmptyTree,
+  shareFile,
+  versionedName,
+  type LatestVersion
+} from './updates'
 
 let dir: string
 beforeEach(async () => {
@@ -111,6 +122,72 @@ describe('planUpdate', () => {
     expect(planned.kind === 'available' && planned.fetchBytes).toBe(510)
     const renamed = latest([{ path: 'm-Q4_K_M-v2.gguf', size: 510, oid: 'p2', lfs: { oid: 'd'.repeat(64) } }])
     expect(planUpdate(gguf, renamed, new Map()).kind).toBe('gone')
+  })
+})
+
+describe('planRebase', () => {
+  // NaiveAI/Naive-N0.5-Flash, Nov 2026: history squashed to one commit, every
+  // shard re-uploaded at exactly the same size, a new chat template.
+  const S1 = 'e'.repeat(64)
+  const unfinished = {
+    format: 'other' as const,
+    files: [
+      { path: 'LICENSE', size: 10, sha256: null },
+      { path: 'chat_template.jinja', size: 80, sha256: null },
+      { path: 'model-00001.safetensors', size: 1000, sha256: S1 },
+      { path: 'model-00002.safetensors', size: 1000, sha256: W }, // part-way
+      { path: 'old-notes.txt', size: 5, sha256: null }
+    ]
+  }
+  const squashed = latest([
+    { path: '.gitattributes', size: 3, oid: 'ga', lfs: null },
+    { path: 'LICENSE', size: 10, oid: 'lic', lfs: null },
+    { path: 'chat_template.jinja', size: 77, oid: 'new-template', lfs: null },
+    { path: 'model-00001.safetensors', size: 1000, oid: 'p1', lfs: { oid: 'f'.repeat(64) } },
+    { path: 'model-00002.safetensors', size: 1000, oid: 'p2', lfs: { oid: W } },
+    { path: 'tokenizer.json', size: 40, oid: 'tok', lfs: null }
+  ])
+
+  it('keeps only bytes that are still right, and takes the repo as it is now', () => {
+    const planned = planRebase(unfinished, squashed, new Map([['LICENSE', 'lic'], ['chat_template.jinja', 'old-template']]))
+    if (planned.kind !== 'rebase') throw new Error(planned.kind)
+    expect(planned.files.map((f) => f.path)).toEqual([
+      'LICENSE',
+      'chat_template.jinja',
+      'model-00001.safetensors',
+      'model-00002.safetensors',
+      'tokenizer.json'
+    ])
+    // Same size, new checksum: the re-released shard is not kept.
+    expect([...planned.keep].sort()).toEqual(['LICENSE', 'model-00002.safetensors'])
+    expect(planned.files.find((f) => f.path === 'model-00001.safetensors')?.sha256).toBe('f'.repeat(64))
+  })
+
+  it('starts a file again when there is nothing to compare it by', () => {
+    const noChecksum = { ...unfinished, files: unfinished.files.map((f) => ({ ...f, sha256: null })) }
+    const planned = planRebase(noChecksum, squashed, new Map())
+    expect(planned.kind === 'rebase' && [...planned.keep]).toEqual([])
+  })
+
+  it('has nothing to go on with when the repo was emptied', () => {
+    const emptied = latest([{ path: '.gitattributes', size: 3, oid: 'ga', lfs: null }])
+    expect(planRebase(unfinished, emptied, new Map()).kind).toBe('gone')
+  })
+
+  it('follows a GGUF size by its own files, and gives up when one was renamed', () => {
+    const gguf = { format: 'gguf' as const, files: [{ path: 'm-Q4_K_M.gguf', size: 500, sha256: W }] }
+    const planned = planRebase(
+      gguf,
+      latest([
+        { path: 'm-Q4_K_M.gguf', size: 500, oid: 'p', lfs: { oid: W } },
+        { path: 'm-Q8_0.gguf', size: 900, oid: 'q', lfs: { oid: 'c'.repeat(64) } }
+      ]),
+      new Map()
+    )
+    expect(planned.kind === 'rebase' && planned.files.map((f) => f.path)).toEqual(['m-Q4_K_M.gguf'])
+    expect(planned.kind === 'rebase' && [...planned.keep]).toEqual(['m-Q4_K_M.gguf'])
+    const renamed = latest([{ path: 'm-Q4_K_M-v2.gguf', size: 500, oid: 'p', lfs: { oid: W } }])
+    expect(planRebase(gguf, renamed, new Map()).kind).toBe('gone')
   })
 })
 

@@ -27,9 +27,18 @@ describe('destinationRejection', () => {
 })
 
 describe('defaultDestination', () => {
-  it('prefers exo for MLX and LM Studio otherwise', () => {
+  it('prefers exo for MLX and LM Studio for GGUF', () => {
     expect(defaultDestination('mlx', all)!.kind).toBe('exo')
     expect(defaultDestination('gguf', all)!.kind).toBe('lmstudio')
+  })
+
+  it('sends repos that are neither GGUF nor MLX to the models folder', () => {
+    // LM Studio can't load a plain safetensors repo, however big the download.
+    expect(defaultDestination('other', all)!.kind).toBe('custom')
+    // Unless the user made LM Studio their default…
+    expect(defaultDestination('other', all, 'lmstudio')!.kind).toBe('lmstudio')
+    // …and a default that can't take it (exo runs MLX only) falls through to the folder.
+    expect(defaultDestination('other', all, 'exo')!.kind).toBe('custom')
   })
 
   it('skips destinations without a path', () => {

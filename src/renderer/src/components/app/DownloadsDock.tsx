@@ -42,7 +42,7 @@ function DockJob({ job }: { job: DownloadJobSnapshot }) {
         <div className="truncate text-sm font-medium">{job.displayName}</div>
         <div className="flex items-center gap-1.5 truncate text-xs text-muted-foreground tabular-nums">
           <span>
-            {formatBytes(job.bytesDone)} / {formatBytes(job.totalBytes)}
+            {formatBytes(job.bytesDone)} of {formatBytes(job.totalBytes)}
           </span>
           {paused ? (
             <span>· Paused</span>

@@ -1,6 +1,7 @@
 import { formatBytes } from '@shared/format'
-import type { ActionResult, DownloadJobSnapshot } from '@shared/types'
+import type { DownloadJobSnapshot } from '@shared/types'
 import { ignoreClipboardRepo } from './clipboardMemory'
+import { useDownloadsStore } from './downloadsStore'
 import { modelUrl } from './hfApi'
 import { queryClient } from './queryClient'
 import { toast } from './toastStore'
@@ -27,11 +28,24 @@ function refreshStorage(): void {
 export const jobActions = {
   pause: (jobId: string) => runAction(window.hfgui.pauseDownload(jobId), 'Couldn’t pause'),
   resume: async (jobId: string): Promise<void> => {
-    const result: ActionResult | undefined = await runAction(
-      window.hfgui.resumeDownload(jobId),
-      'Couldn’t resume'
-    )
-    if (result && !result.ok) toast('error', result.message)
+    const result = await runAction(window.hfgui.resumeDownload(jobId), 'Couldn’t resume')
+    if (!result) return
+    if (!result.ok) {
+      toast('error', result.message)
+      return
+    }
+    if (result.latest) {
+      // Its own version is gone from the Hub: say why the download changed under the user.
+      const name = useDownloadsStore.getState().jobs[jobId]?.displayName ?? 'This model'
+      const { discardedBytes } = result.latest
+      toast('info', `${name} changed on Hugging Face`, {
+        description:
+          discardedBytes > 0
+            ? `Downloading the latest version instead. ${formatBytes(discardedBytes)} already downloaded had changed and will download again.`
+            : 'Downloading the latest version instead. Nothing already downloaded had changed.'
+      })
+      refreshStorage()
+    }
   },
   cancel: async (jobId: string): Promise<void> => {
     await runAction(window.hfgui.cancelDownload(jobId), 'Couldn’t cancel')

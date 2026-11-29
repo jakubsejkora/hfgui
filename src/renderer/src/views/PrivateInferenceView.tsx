@@ -32,8 +32,10 @@ function SuggestionRow({ suggestion }: { suggestion: Suggestion }) {
   const query = useModelSummary(suggestion.repoId)
   const model = query.data
 
-  // A renamed or removed repo gets a slim notice instead of a dead row.
-  if (query.isError && query.error instanceof HfApiError && query.error.status === 404) {
+  // A renamed or removed repo gets a slim notice instead of a dead row. Without a
+  // token the Hub answers 401, not 404, for a repo that no longer exists.
+  const gone = query.error instanceof HfApiError && (query.error.status === 401 || query.error.status === 404)
+  if (query.isError && gone) {
     return (
       <li className="px-4 py-3 text-xs text-muted-foreground">
         <span className="font-mono">{suggestion.repoId}</span> was removed or renamed on the Hub.

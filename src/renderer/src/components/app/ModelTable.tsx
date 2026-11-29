@@ -63,7 +63,7 @@ function SortHead({
   )
 }
 
-function Row({ model, onOpen }: { model: ModelSummary; onOpen(): void }) {
+function Row({ model, onOpen, showFormat }: { model: ModelSummary; onOpen(): void; showFormat: boolean }) {
   const { dragProps, wasDragged } = useModelDragSource(model)
   const size = model.sizeBytes != null ? formatBytes(model.sizeBytes) : '—'
   const onKeyDown = (e: KeyboardEvent<HTMLTableRowElement>): void => {
@@ -98,9 +98,11 @@ function Row({ model, onOpen }: { model: ModelSummary; onOpen(): void }) {
             </div>
           </div>
         </TableCell>
-        <TableCell>
-          <FormatBadge format={model.format} />
-        </TableCell>
+        {showFormat && (
+          <TableCell>
+            <FormatBadge format={model.format} />
+          </TableCell>
+        )}
         <TableCell className="hidden text-muted-foreground @4xl:table-cell">
           {model.pipelineTag ? (TASK_LABEL[model.pipelineTag] ?? humanizeTag(model.pipelineTag)) : '—'}
         </TableCell>
@@ -128,10 +130,13 @@ function Row({ model, onOpen }: { model: ModelSummary; onOpen(): void }) {
 /** The dense, scannable view of search results — Shopify index-table style. */
 export function ModelTable({
   models,
-  onOpen
+  onOpen,
+  showFormat = true
 }: {
   models: ModelSummary[]
   onOpen(id: string): void
+  /** Off while a GGUF or MLX filter is on: every row would say the same, and names get the room. */
+  showFormat?: boolean
 }) {
   return (
     <div className="@container overflow-hidden rounded-xl border bg-card shadow-xs">
@@ -139,7 +144,7 @@ export function ModelTable({
         <TableHeader className="bg-muted/40 [&_th]:text-xs [&_th]:text-muted-foreground">
           <TableRow className="hover:bg-transparent">
             <TableHead className="w-auto pl-4">Model</TableHead>
-            <TableHead className="w-20">Format</TableHead>
+            {showFormat && <TableHead className="w-20">Format</TableHead>}
             <TableHead className="hidden w-36 @4xl:table-cell">Task</TableHead>
             <TableHead className="w-36 text-right">Size</TableHead>
             <SortHead sortKey="downloads" className="w-28">
@@ -158,7 +163,7 @@ export function ModelTable({
         </TableHeader>
         <TableBody>
           {models.map((m) => (
-            <Row key={m.id} model={m} onOpen={() => onOpen(m.id)} />
+            <Row key={m.id} model={m} onOpen={() => onOpen(m.id)} showFormat={showFormat} />
           ))}
         </TableBody>
       </Table>

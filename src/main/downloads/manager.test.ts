@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DownloadEvent, DownloadRequest } from '@shared/types'
 import { DownloadManager, type ManagerDeps } from './manager'
 
@@ -122,7 +122,14 @@ describe('DownloadManager restore', () => {
       JSON.stringify([null, { jobId: 'broken', files: null }])
     )
     const mgr = makeManager()
-    await expect(mgr.init()).resolves.toBeUndefined()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await expect(mgr.init()).resolves.toBeUndefined()
+      expect(warn).toHaveBeenCalledTimes(2)
+      expect(warn).toHaveBeenCalledWith('[hfgui] skipping an unreadable entry in downloads.json')
+    } finally {
+      warn.mockRestore()
+    }
     expect(mgr.list()).toEqual([])
   })
 
@@ -150,5 +157,75 @@ describe('DownloadManager restore', () => {
     await mgr.init()
     await mgr.cancel('job_done')
     expect(mgr.list()[0].state).toBe('completed')
+  })
+})
+
+describe('DownloadManager resume racing a delete', () => {
+  it('does not bring back a download deleted while its disk space was checked', async () => {
+    let gate: Promise<void> | null = null
+    const mgr = makeManager({
+      checkDiskSpace: async () => {
+        await gate
+        return { freeBytes: 1e9, totalBytes: 1e9 }
+      }
+    })
+    const res = await mgr.start(request('a', 10), join(userDataDir, 'a'))
+    if (!res.ok) throw new Error('start failed')
+    mgr.pause(res.jobId)
+    const events: DownloadEvent[] = []
+    mgr.onEvent((ev) => events.push(ev))
+
+    let release!: () => void
+    gate = new Promise((r) => (release = r))
+    const resuming = mgr.resume(res.jobId)
+    await mgr.deleteDownload(res.jobId)
+    release()
+    await resuming
+
+    const removedAt = events.findIndex((ev) => ev.type === 'removed' && ev.jobId === res.jobId)
+    expect(removedAt).toBeGreaterThanOrEqual(0)
+    // A state event after "removed" re-adds the row in the renderer, for good.
+    expect(events.slice(removedAt + 1).filter((ev) => ev.type === 'state' && ev.jobId === res.jobId)).toEqual([])
+    expect(mgr.list()).toEqual([])
+  })
+})
+
+describe('DownloadManager double start', () => {
+  it('starts one download when the same files are requested twice at once', async () => {
+    const mgr = makeManager({ checkDiskSpace: async () => ({ freeBytes: 1e9, totalBytes: 1e9 }) })
+    const dir = join(userDataDir, 'a')
+    // A double click: both arrive before either has passed the disk check.
+    const results = await Promise.all([mgr.start(request('a', 10), dir), mgr.start(request('a', 10), dir)])
+    expect(results.filter((r) => r.ok)).toHaveLength(1)
+    expect(results.find((r) => !r.ok)).toMatchObject({ code: 'duplicate' })
+    expect(mgr.list()).toHaveLength(1)
+  })
+})
+
+describe('DownloadManager cancel of a queued download', () => {
+  it('is not started by a free slot while its partials are being deleted', async () => {
+    let slots = 0
+    const mgr = makeManager({
+      getMaxConcurrent: () => slots,
+      checkDiskSpace: async () => ({ freeBytes: 1e9, totalBytes: 1e9 })
+    })
+    // On disk already, so a run that does start never reaches the network.
+    const { mkdir, writeFile } = await import('fs/promises')
+    await mkdir(join(userDataDir, 'a'))
+    await writeFile(join(userDataDir, 'a', 'a.gguf'), Buffer.alloc(10))
+    const res = await mgr.start(request('a', 10), join(userDataDir, 'a'))
+    if (!res.ok) throw new Error('start failed')
+    const states: string[] = []
+    mgr.onEvent((ev) => {
+      if (ev.type === 'state' && ev.jobId === res.jobId) states.push(ev.snapshot.state)
+    })
+    const cancelling = mgr.cancel(res.jobId)
+    // Another download finishing (or a raised limit) frees a slot meanwhile.
+    slots = 1
+    mgr.settingsChanged()
+    await cancelling
+    await new Promise((r) => setTimeout(r, 50))
+    expect(states).not.toContain('downloading')
+    expect(mgr.list()[0].state).toBe('cancelled')
   })
 })

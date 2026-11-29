@@ -1,3 +1,4 @@
+import { macMemoryGB } from '@shared/discover'
 import { comfortableModelBytes } from '@shared/fit'
 import { formatBytes } from '@shared/format'
 import { useDefaultDestination, useDiskSpace, useSystemInfo } from '@/lib/queries'
@@ -50,7 +51,7 @@ export function SystemStatus() {
         >
           <div className="flex items-baseline justify-between gap-2">
             <span className="font-medium">Memory</span>
-            <span className="text-muted-foreground tabular-nums">{formatBytes(system.totalMemoryBytes)}</span>
+            <span className="text-muted-foreground tabular-nums">{macMemoryGB(system.totalMemoryBytes)} GB</span>
           </div>
         </Tip>
       )}

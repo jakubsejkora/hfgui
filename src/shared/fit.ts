@@ -36,9 +36,10 @@ export function comfortableModelBytes(ramBytes: number): number {
 /** 134_515_008 → "135M", 8_030_261_248 → "8B", 1_540_000_000 → "1.5B". */
 export function formatParams(n: number | null | undefined): string | null {
   if (n == null || !Number.isFinite(n) || n <= 0) return null
-  if (n >= 1e12) return `${trim(n / 1e12)}T`
-  if (n >= 1e9) return `${trim(n / 1e9)}B`
-  if (n >= 1e6) return `${Math.round(n / 1e6)}M`
+  // Each unit starts where the one below would round up to 1000: 999.6M is "1B".
+  if (n >= 999.5e9) return `${trim(n / 1e12)}T`
+  if (n >= 999.5e6) return `${trim(n / 1e9)}B`
+  if (n >= 999.5e3) return `${Math.round(n / 1e6)}M`
   return `${Math.round(n / 1e3)}K`
 }
 

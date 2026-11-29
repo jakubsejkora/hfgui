@@ -15,7 +15,7 @@ concurrency:
 jobs:
   check:
     name: Typecheck, test, build
-    # The app is macOS-only, and some tests lean on APFS (copy-on-write clones).
+    # hfgui ships only for macOS, so CI checks it on macOS.
     runs-on: macos-latest
     timeout-minutes: 20
     steps:

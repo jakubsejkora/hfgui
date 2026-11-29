@@ -97,8 +97,8 @@ function ExoLine({ job, reg }: { job: DownloadJobSnapshot; reg: ExoRegistration 
           : reg.status === 'already-listed'
             ? 'Ready in exo'
             : reg.status === 'exo-offline'
-              ? "exo isn't running — start it, then retry"
-              : `exo couldn't add it${reg.message ? `: ${reg.message}` : ''}`}
+              ? 'exo isn’t running — start it, then retry'
+              : `exo couldn’t add it${reg.message ? `: ${reg.message}` : ''}`}
       </span>
       {ok ? (
         <Button
@@ -173,9 +173,13 @@ function StatusCell({ job, missing }: { job: DownloadJobSnapshot; missing: boole
   } else if (job.state === 'verifying') {
     meta = 'Checking file sizes…'
   } else if (job.state === 'queued') {
-    meta = job.bytesDone > 0 ? `Waiting for a slot · ${pct}% done` : 'Waiting for a slot'
+    // The percentage already sits beside the status badge, above the bar.
+    meta =
+      job.bytesDone > 0
+        ? `Waiting for a slot · ${formatBytes(job.bytesDone)} of ${formatBytes(job.totalBytes)}`
+        : 'Waiting for a slot'
   } else if (job.state === 'paused') {
-    meta = `${formatBytes(job.bytesDone)} of ${formatBytes(job.totalBytes)} · ${pct}%`
+    meta = `${formatBytes(job.bytesDone)} of ${formatBytes(job.totalBytes)}`
   } else if (job.state === 'completed') {
     meta = updatingTo ? (
       <span className="flex items-center gap-1.5 text-foreground">
@@ -220,7 +224,7 @@ function StatusCell({ job, missing }: { job: DownloadJobSnapshot; missing: boole
     const copy = errorCopy(job.error)
     meta = (
       <Tip content={job.error.message}>
-        <span className="line-clamp-2 whitespace-normal">
+        <span className="line-clamp-3 whitespace-normal">
           <span className="font-medium text-destructive">{copy.title}.</span> {copy.hint}
         </span>
       </Tip>
@@ -351,7 +355,8 @@ function RowActions({ job, missing }: { job: DownloadJobSnapshot; missing: boole
         </Tip>
       )}
       {(state === 'completed' || state === 'cancelled') && (
-        <Tip content="Remove from list — files stay on disk">
+        // A stopped job's partial file is already gone: only finished ones leave files behind.
+        <Tip content={state === 'cancelled' ? 'Remove from list' : 'Remove from list — files stay on disk'}>
           <Button
             variant="ghost"
             size="icon-sm"

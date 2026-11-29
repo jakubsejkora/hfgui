@@ -1,11 +1,12 @@
 export function formatBytes(n: number | null | undefined): string {
   if (n == null || !isFinite(n) || n < 0) return '—'
-  if (n < 1024) return `${Math.round(n)} B`
+  // 1023.5 rather than 1024: anything above it would round to "1024 KB".
+  if (n < 1023.5) return `${Math.round(n)} B`
   const units = ['KB', 'MB', 'GB', 'TB']
   let value = n
   let unit = 'B'
   for (const u of units) {
-    if (value < 1024) break
+    if (value < 1023.5) break
     value /= 1024
     unit = u
   }
@@ -15,8 +16,10 @@ export function formatBytes(n: number | null | undefined): string {
 export function formatCount(n: number | null | undefined): string {
   if (n == null || !isFinite(n)) return '—'
   if (n < 1000) return String(n)
-  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`
-  if (n < 1_000_000_000) return `${(n / 1_000_000).toFixed(n < 10_000_000 ? 1 : 0)}M`
+  // Thresholds sit where the rounded value would reach the next unit, so
+  // 999,999 reads "1.0M" rather than "1000k".
+  if (n < 999_500) return `${(n / 1000).toFixed(n < 9_950 ? 1 : 0)}k`
+  if (n < 999_500_000) return `${(n / 1_000_000).toFixed(n < 9_950_000 ? 1 : 0)}M`
   return `${(n / 1_000_000_000).toFixed(1)}B`
 }
 
@@ -43,7 +46,7 @@ export function timeAgo(ms: number | null | undefined, now = Date.now()): string
   if (ms == null || !isFinite(ms)) return '—'
   const sec = Math.max(0, (now - ms) / 1000)
   if (sec < 45) return 'just now'
-  if (sec < 3600) return `${Math.max(1, Math.round(sec / 60))}m ago`
+  if (sec < 3600) return `${Math.min(59, Math.max(1, Math.round(sec / 60)))}m ago`
   if (sec < 86400) return `${Math.floor(sec / 3600)}h ago`
   if (sec < 86400 * 2) return 'yesterday'
   if (sec < 86400 * 30) return `${Math.floor(sec / 86400)}d ago`

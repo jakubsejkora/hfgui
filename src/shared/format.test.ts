@@ -10,6 +10,12 @@ describe('formatBytes', () => {
     expect(formatBytes(230 * 1024 ** 3)).toBe('230 GB')
   })
 
+  it('never shows 1024 of a unit', () => {
+    expect(formatBytes(1024 * 1024 - 1)).toBe('1.0 MB')
+    expect(formatBytes(1023.6)).toBe('1.0 KB')
+    expect(formatBytes(1023 * 1024)).toBe('1023 KB')
+  })
+
   it('handles null/invalid', () => {
     expect(formatBytes(null)).toBe('—')
     expect(formatBytes(-5)).toBe('—')
@@ -22,6 +28,14 @@ describe('formatCount', () => {
     expect(formatCount(1234)).toBe('1.2k')
     expect(formatCount(45600)).toBe('46k')
     expect(formatCount(2_300_000)).toBe('2.3M')
+  })
+
+  it('moves to the next unit instead of rounding up to 1000', () => {
+    expect(formatCount(999_499)).toBe('999k')
+    expect(formatCount(999_999)).toBe('1.0M')
+    expect(formatCount(9_999)).toBe('10k')
+    expect(formatCount(9_999_999)).toBe('10M')
+    expect(formatCount(999_999_999)).toBe('1.0B')
   })
 })
 
@@ -49,6 +63,11 @@ describe('timeAgo', () => {
     expect(timeAgo(now - 30 * 3600_000, now)).toBe('yesterday')
     expect(timeAgo(now - 5 * 86400_000, now)).toBe('5d ago')
     expect(timeAgo(null, now)).toBe('—')
+  })
+
+  it('goes from 59m straight to 1h', () => {
+    expect(timeAgo(now - 3590_000, now)).toBe('59m ago')
+    expect(timeAgo(now - 3600_000, now)).toBe('1h ago')
   })
 })
 
