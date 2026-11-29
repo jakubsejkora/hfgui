@@ -363,7 +363,7 @@ function Gated() {
           </span>
         ) : (
           <Button variant="outline" size="sm" onClick={() => openTokenDialog(true)}>
-            <KeyRound /> Add a token
+            <KeyRound /> Add token
           </Button>
         )}
       </CardContent>

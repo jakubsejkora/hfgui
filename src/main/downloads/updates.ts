@@ -199,6 +199,55 @@ export function planUpdate(
   }
 }
 
+export type Rebase =
+  | { kind: 'gone' }
+  | {
+      kind: 'rebase'
+      /** The download's files at the latest revision. */
+      files: Array<{ path: string; size: number; sha256: string | null }>
+      /** Paths whose bytes on disk, finished or part-way, are still the right ones. */
+      keep: Set<string>
+    }
+
+/**
+ * An unfinished download whose revision has gone from the Hub — its publisher
+ * rewrote the repo's history — carried over to the latest one, since the rest
+ * of the old version can't be fetched any more. What it already has is kept
+ * only where the content is unchanged: by sha256 for files in LFS, by git id
+ * for the small ones. A re-release keeps file sizes, so size alone proves
+ * nothing, and a file whose checksum isn't known starts again.
+ */
+export function planRebase(
+  mine: DownloadedVersion,
+  latest: LatestVersion,
+  localOids: ReadonlyMap<string, string | null>
+): Rebase {
+  const now = new Map(latest.files.map((f) => [f.path, f]))
+  let paths: string[]
+  if (mine.format === 'gguf') {
+    // One size out of many: follow its own files, which may have been renamed.
+    if (mine.files.some((f) => !now.has(f.path))) return { kind: 'gone' }
+    paths = mine.files.map((f) => f.path)
+  } else {
+    // The whole repo, as the model sheet and a drop download it.
+    paths = latest.files.filter((f) => f.path !== '.gitattributes').map((f) => f.path)
+    // Emptied: there is nothing to go on with, only an empty "download" to finish.
+    if (paths.length === 0) return { kind: 'gone' }
+  }
+  const had = new Map(mine.files.map((f) => [f.path, f]))
+  const files: Extract<Rebase, { kind: 'rebase' }>['files'] = []
+  const keep = new Set<string>()
+  for (const path of paths) {
+    const next = now.get(path)!
+    files.push({ path, size: next.size, sha256: next.lfs?.oid ?? null })
+    const before = had.get(path)
+    if (!before || before.size !== next.size) continue
+    const unchanged = next.lfs ? !!before.sha256 && before.sha256 === next.lfs.oid : localOids.get(path) === next.oid
+    if (unchanged) keep.add(path)
+  }
+  return { kind: 'rebase', files, keep }
+}
+
 /** Above this, a file another version already has is hard-linked rather than copied. */
 export const LINK_MIN_BYTES = 64 * 1024 * 1024
 

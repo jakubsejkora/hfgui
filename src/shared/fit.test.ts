@@ -34,6 +34,13 @@ describe('ramFit', () => {
 })
 
 describe('formatParams', () => {
+  it('rounds into the next unit, never to 1000 of one', () => {
+    expect(formatParams(999_600_000)).toBe('1B')
+    expect(formatParams(999_700)).toBe('1M')
+    expect(formatParams(999_700_000_000)).toBe('1T')
+    expect(formatParams(999_400_000)).toBe('999M')
+  })
+
   it('abbreviates the way model names do', () => {
     expect(formatParams(134_515_008)).toBe('135M')
     expect(formatParams(1_540_000_000)).toBe('1.5B')

@@ -116,7 +116,9 @@ try {
   log('a missing repo shows an error instead of hanging')
   await win.keyboard.press('Escape')
 
-  // 6. The clipboard chip appears on focus and stays dismissed.
+  // 6. The clipboard chip appears on focus and stays dismissed. It reads the
+  //    clipboard at most every 1.5 s, so let its last read age out first.
+  await win.waitForTimeout(1800)
   await app.evaluate(({ clipboard }, url) => clipboard.writeText(url), `https://hf.co/${MODEL}`)
   await win.evaluate(() => window.dispatchEvent(new Event('focus')))
   await win.waitForSelector('[data-testid="clipboard-chip"]', { timeout: 5000 })
@@ -135,7 +137,11 @@ try {
   await win.mouse.move(box.x + 30, box.y + 30)
   await win.mouse.down()
   await win.mouse.move(box.x + 160, box.y + 220, { steps: 12 })
-  const dragging = await win.evaluate(() => window.__hfguiTest.getDragModel())
+  // dragstart can land a frame after the last move.
+  const dragging = await win
+    .waitForFunction(() => window.__hfguiTest.getDragModel(), undefined, { timeout: 2000, polling: 100 })
+    .then((handle) => handle.jsonValue())
+    .catch(() => null)
   await win.mouse.up()
   await win.evaluate(() => window.__hfguiTest.endDrag())
   if (!dragging) fail('dragging a model card did not start a drag')

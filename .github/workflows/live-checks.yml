@@ -1,0 +1,29 @@
+# Once a week, checks that every model Discover and Private inference
+# recommend still exists on the Hugging Face Hub (and that Discover's picks
+# aren't gated and fit their memory size). These tests are skipped in a normal
+# `npm test`; HFGUI_NETWORK_TESTS=1 turns them on.
+name: Live Hub checks
+
+on:
+  schedule:
+    - cron: '41 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hub:
+    name: Picks on the Hub
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run src/shared/discover.test.ts src/renderer/src/views/privateInferenceData.test.ts
+        env:
+          HFGUI_NETWORK_TESTS: '1'

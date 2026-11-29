@@ -17,6 +17,7 @@ const TITLE: Record<View, string> = {
 /**
  * The inset panel's header and the window's drag handle. With the sidebar
  * hidden, the traffic lights float over this bar's left end, so it pads past them.
+ * In a narrow window the search box gives way, not the page title or the speed chip.
  */
 export function SiteHeader() {
   const { state } = useSidebar()
@@ -26,7 +27,7 @@ export function SiteHeader() {
   return (
     <header
       className={cn(
-        'drag-region relative z-20 grid h-14 shrink-0 grid-cols-[minmax(0,1fr)_minmax(0,34rem)_minmax(0,1fr)] items-center gap-4 border-b px-4 transition-[padding] duration-200 ease-linear',
+        'drag-region relative z-20 grid h-14 shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,34rem)_minmax(max-content,1fr)] items-center gap-4 border-b px-4 transition-[padding] duration-200 ease-linear',
         collapsed && 'pl-[84px]'
       )}
     >

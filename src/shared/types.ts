@@ -236,6 +236,19 @@ export type StartDownloadResult =
 /** Outcome of a job action that can be refused (e.g. resume). */
 export type ActionResult = { ok: true } | { ok: false; message: string }
 
+/** Outcome of resuming or retrying a download. */
+export type ResumeResult =
+  | {
+      ok: true
+      /**
+       * Set when the version it started from had gone from Hugging Face, so it
+       * goes on with the latest version: what it had of files that changed
+       * since was deleted, to download again.
+       */
+      latest?: { revision: string; discardedBytes: number }
+    }
+  | { ok: false; message: string }
+
 /** Outcome of deleting a download's data from disk. */
 export type DeleteResult =
   | {

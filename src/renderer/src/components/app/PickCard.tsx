@@ -29,7 +29,8 @@ export function PickCard({
   const model = query.data
 
   if (query.isError) {
-    const gone = query.error instanceof HfApiError && query.error.status === 404
+    // Without a token the Hub answers 401, not 404, for a repo that no longer exists.
+    const gone = query.error instanceof HfApiError && (query.error.status === 401 || query.error.status === 404)
     return (
       <div
         className={cn(

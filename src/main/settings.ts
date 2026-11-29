@@ -1,8 +1,8 @@
 import { safeStorage } from 'electron'
-import { existsSync, readFileSync } from 'fs'
+import { chmodSync, existsSync, readFileSync, renameSync } from 'fs'
 import { mkdir, rename, unlink, writeFile } from 'fs/promises'
 import { homedir } from 'os'
-import { dirname, join } from 'path'
+import { dirname, isAbsolute, join } from 'path'
 import { DEFAULT_SPEED_LIMIT, clampSpeedLimit } from '@shared/speedLimit'
 import type { DestinationKind, Settings, TokenStatus } from '@shared/types'
 
@@ -27,8 +27,17 @@ const DEFAULTS: Settings = {
  * patch from the renderer — a hand-edited settings.json gets the same checks.
  */
 function normalize(s: Settings): Settings {
+  // Only known keys survive: anything else in a patch or a hand edit would be
+  // saved and handed back to the renderer for good.
+  const known = Object.fromEntries(
+    Object.keys(DEFAULTS).map((k) => [k, s[k as keyof Settings]])
+  ) as unknown as Settings
   return {
-    ...s,
+    ...known,
+    lmstudioDir: folderOrNull(s.lmstudioDir),
+    exoDir: folderOrNull(s.exoDir),
+    customDir: folderOrNull(s.customDir),
+    autoResume: s.autoResume === true,
     maxConcurrentJobs: Math.min(5, Math.max(1, s.maxConcurrentJobs | 0)),
     theme: ['system', 'light', 'dark'].includes(s.theme) ? s.theme : 'system',
     clipboardWatch: s.clipboardWatch !== false,
@@ -45,10 +54,15 @@ function normalize(s: Settings): Settings {
   }
 }
 
-async function writeAtomic(file: string, data: string): Promise<void> {
+/** A folder is an absolute path; a relative one would resolve against wherever the app was started. */
+function folderOrNull(p: unknown): string | null {
+  return typeof p === 'string' && isAbsolute(p) ? p : null
+}
+
+async function writeAtomic(file: string, data: string, mode?: number): Promise<void> {
   await mkdir(dirname(file), { recursive: true })
   const tmp = `${file}.tmp`
-  await writeFile(tmp, data, 'utf8')
+  await writeFile(tmp, data, { encoding: 'utf8', mode })
   await rename(tmp, file)
 }
 
@@ -62,6 +76,7 @@ export class SettingsStore {
    * on the rename and reject.
    */
   private writing: Promise<void> = Promise.resolve()
+  private tokenFileTightened = false
 
   constructor(userDataDir: string) {
     this.file = join(userDataDir, 'settings.json')
@@ -70,14 +85,31 @@ export class SettingsStore {
   }
 
   private loadSync(): Settings {
+    let text: string
     try {
-      const raw = JSON.parse(readFileSync(this.file, 'utf8'))
-      // A settings file without the flag predates the welcome screen: that
-      // install is already set up, so don't greet it as new.
-      return normalize({ ...DEFAULTS, onboarded: true, ...raw })
+      text = readFileSync(this.file, 'utf8')
     } catch {
       return { ...DEFAULTS }
     }
+    try {
+      const raw: unknown = JSON.parse(text)
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        // A settings file without the flag predates the welcome screen: that
+        // install is already set up, so don't greet it as new.
+        return normalize({ ...DEFAULTS, onboarded: true, ...raw })
+      }
+    } catch {
+      /* set aside below */
+    }
+    // The first save would replace the user's settings with defaults for good.
+    // Keep the file beside; best-effort.
+    console.warn(`[hfgui] could not read ${this.file}; kept it as ${this.file}.unreadable`)
+    try {
+      renameSync(this.file, `${this.file}.unreadable`)
+    } catch {
+      /* defaults take over regardless */
+    }
+    return { ...DEFAULTS }
   }
 
   get(): Settings {
@@ -108,12 +140,21 @@ export class SettingsStore {
     } else {
       payload = { enc: false, data: Buffer.from(token, 'utf8').toString('base64') }
     }
-    await this.enqueue(() => writeAtomic(this.tokenFile, JSON.stringify(payload)))
+    await this.enqueue(() => writeAtomic(this.tokenFile, JSON.stringify(payload), 0o600))
   }
 
   private readAppToken(): string | null {
     try {
       const payload = JSON.parse(readFileSync(this.tokenFile, 'utf8'))
+      if (!this.tokenFileTightened) {
+        this.tokenFileTightened = true
+        // Earlier versions saved it readable by everyone. Best-effort: the read goes on regardless.
+        try {
+          chmodSync(this.tokenFile, 0o600)
+        } catch {
+          /* not ours to change */
+        }
+      }
       const buf = Buffer.from(payload.data, 'base64')
       return payload.enc ? safeStorage.decryptString(buf) : buf.toString('utf8')
     } catch {

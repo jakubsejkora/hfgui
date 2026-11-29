@@ -258,7 +258,7 @@ export function BrowseView() {
       ) : (
         <div className={cn('transition-opacity', stale && 'opacity-60')} aria-busy={stale}>
           {layout === 'table' ? (
-            <ModelTable models={models} onOpen={openModel} />
+            <ModelTable models={models} onOpen={openModel} showFormat={format == null} />
           ) : (
             <div
               className="grid gap-4 [grid-template-columns:repeat(auto-fill,minmax(300px,1fr))]"

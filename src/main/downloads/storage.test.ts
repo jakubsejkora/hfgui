@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { missingVolume } from '../system'
-import { isInside, pruneEmptyDirs } from './storage'
+import { isInside, pruneEmptyDirs, writeDurably } from './storage'
 
 let root: string
 beforeEach(async () => {
@@ -46,5 +46,14 @@ describe('missingVolume', () => {
     expect(missingVolume('/Volumes/Models SSD/lmstudio/org/m', () => false)).toBe('Models SSD')
     expect(missingVolume('/Volumes/Models SSD/lmstudio/org/m', () => true)).toBeNull()
     expect(missingVolume('/tmp/models', () => false)).toBeNull()
+  })
+})
+
+describe('writeDurably', () => {
+  it('replaces what a longer earlier save left in the file', async () => {
+    const file = join(root, 'downloads.json.tmp')
+    await writeDurably(file, '[{"jobId":"a"},{"jobId":"b"}]')
+    await writeDurably(file, '[]')
+    expect(await readFile(file, 'utf8')).toBe('[]')
   })
 })

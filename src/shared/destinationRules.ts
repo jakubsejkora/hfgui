@@ -22,11 +22,14 @@ export function canDownloadTo(
   return destinationRejection(kind, format, info) === null
 }
 
-/** Preference order per format; exo first for MLX because it loads whole folders. */
+/**
+ * Preference order per format; exo first for MLX because it loads whole folders.
+ * Anything else goes to the models folder: LM Studio loads only GGUF and MLX.
+ */
 const PREFERENCE: Record<ModelFormat, DestinationKind[]> = {
   mlx: ['exo', 'lmstudio', 'custom'],
   gguf: ['lmstudio', 'custom'],
-  other: ['lmstudio', 'custom']
+  other: ['custom', 'lmstudio']
 }
 
 /**

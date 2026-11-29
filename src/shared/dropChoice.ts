@@ -1,4 +1,4 @@
-import { groupGgufFiles, recommendQuant } from './quant'
+import { groupGgufFiles, RAM_FIT_RATIO, recommendQuant } from './quant'
 import type { ModelFormat, TreeFile } from './types'
 
 /**
@@ -34,6 +34,9 @@ export function planDrop({ format, tree, modelName, ramBytes }: DropInput): Drop
   if (format === 'mlx') {
     const files = tree.filter((f) => f.path !== '.gitattributes')
     if (files.length === 0) return { kind: 'open-details', reason: 'no-complete-group' }
+    // The same bar a GGUF drop clears: a model this Mac cannot load isn't worth the bandwidth.
+    const total = files.reduce((sum, f) => sum + f.size, 0)
+    if (total > ramBytes * RAM_FIT_RATIO) return { kind: 'open-details', reason: 'nothing-fits' }
     return { kind: 'download', files, displayName: modelName, quantLabel: null }
   }
 

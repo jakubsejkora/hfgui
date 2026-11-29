@@ -1,6 +1,6 @@
 import { existsSync } from 'fs'
 import { mkdir, rename, rm, unlink } from 'fs/promises'
-import { dirname, join } from 'path'
+import { basename, dirname, join } from 'path'
 import { BUSY_STATES, IN_PROGRESS_STATES, RESUMABLE_STATES } from '@shared/jobStates'
 import type {
   ActionResult,
@@ -9,6 +9,7 @@ import type {
   DownloadJobSnapshot,
   DownloadRequest,
   ExoRegistration,
+  ResumeResult,
   StartDownloadResult,
   StorageReport,
   UpdateLink,
@@ -28,6 +29,7 @@ import {
   fetchLatest,
   fetchRevision,
   gitBlobOid,
+  planRebase,
   planUpdate,
   relinkCopy,
   removeEmptyTree,
@@ -71,6 +73,8 @@ export class DownloadManager {
   private checking: Promise<Record<string, UpdateStatus>> | null = null
   /** Updates being set up (checking the Hub, sharing files), by the job they update. */
   private updatesStarting = new Set<string>()
+  /** Retries asking the Hub for the latest version of a download whose own is gone (see resume). */
+  private movingToLatest = new Set<string>()
 
   constructor(deps: ManagerDeps) {
     this.deps = deps
@@ -209,6 +213,11 @@ export class DownloadManager {
     const totalBytes = req.files.reduce((sum, f) => sum + f.size, 0)
     const problem = await this.spaceProblem(jobDir, totalBytes)
     if (problem) return { ok: false, ...problem }
+    // A double click: the first request may have started it while the disk was
+    // checked, and two jobs appending to one .partial corrupt it.
+    if (this.ownerOf(jobDir, req.files)) {
+      return { ok: false, code: 'duplicate', message: 'Already downloading to this destination' }
+    }
 
     const job = new DownloadJob(req, jobDir, this.jobDeps())
     this.jobs.set(job.jobId, job)
@@ -288,7 +297,7 @@ export class DownloadManager {
     job.pause()
   }
 
-  async resume(jobId: string): Promise<ActionResult> {
+  async resume(jobId: string): Promise<ResumeResult> {
     const job = this.jobs.get(jobId)
     if (!job || !RESUMABLE_STATES.has(job.state)) return { ok: true }
     // E.g. Retry on a failed job after a fresh Get of the same files: both
@@ -296,17 +305,110 @@ export class DownloadManager {
     if (this.ownerOf(job.jobDir, job.files, job)) {
       return { ok: false, message: 'Another download of these files is already in progress' }
     }
+    // A file missing at the revision the download pinned: its publisher
+    // replaced that version, usually by rewriting the repo's history. Retried
+    // as it was, it can only fail again — and did, for ever.
+    let latest: Extract<ResumeResult, { ok: true }>['latest']
+    if (job.state === 'error' && job.error?.code === 'not-found') {
+      // A second click while the first is still asking the Hub.
+      if (this.movingToLatest.has(jobId)) return { ok: true }
+      this.movingToLatest.add(jobId)
+      try {
+        const moved = await this.moveToLatest(job)
+        if (!moved.ok) return moved
+        latest = moved.latest
+      } finally {
+        this.movingToLatest.delete(jobId)
+      }
+    }
     // Resuming used to skip the disk check that starting does, so a paused
     // 40 GB download could resume onto a full disk and fail an hour later.
     const problem = await this.spaceProblem(job.jobDir, Math.max(0, job.totalBytes - job.bytesDone), job)
     if (problem) return { ok: false, message: problem.message }
-    // The job may have moved on while the disk was checked.
-    if (!RESUMABLE_STATES.has(job.state) || this.ownerOf(job.jobDir, job.files, job)) {
+    // The job may have moved on while the disk was checked, or left the list.
+    if (this.jobs.get(jobId) !== job || !RESUMABLE_STATES.has(job.state) || this.ownerOf(job.jobDir, job.files, job)) {
       return { ok: true }
     }
     job.prepareResume()
     this.pump()
-    return { ok: true }
+    return latest ? { ok: true, latest } : { ok: true }
+  }
+
+  /**
+   * Carry a download whose revision is gone from the Hub over to the latest
+   * one. What it has of files that are unchanged stays; what it has of files
+   * that changed is deleted first — a re-release keeps the sizes, and a file
+   * of the right size on disk counts as downloaded, so leaving the old bytes
+   * in place would finish with a mix of two versions' weights.
+   */
+  private async moveToLatest(job: DownloadJob): Promise<ResumeResult> {
+    let latest: LatestVersion
+    try {
+      const { revision, lastModified } = await fetchRevision(job.repoId, this.hubOptions())
+      // Still the current version: nothing newer to go to, so retry as asked.
+      if (revision === job.revision) return { ok: true }
+      latest = { revision, lastModified, files: await fetchFiles(job.repoId, revision, this.hubOptions()) }
+    } catch (e) {
+      return { ok: false, message: (e as Error).message }
+    }
+    // Small files have no sha256 on record; git's id for their content tells.
+    const now = new Map(latest.files.map((f) => [f.path, f]))
+    const oids = new Map<string, string | null>()
+    for (const f of job.files) {
+      const next = now.get(f.path)
+      if (f.state !== 'done' || !next || next.lfs) continue
+      try {
+        oids.set(f.path, await gitBlobOid(job.finalPathFor(f.path), next.size))
+      } catch {
+        /* a tampered path: compared as changed */
+      }
+    }
+    const planned = planRebase(job, latest, oids)
+    if (planned.kind === 'gone') {
+      return { ok: false, message: 'Its files were renamed or removed on Hugging Face — open the model to pick a size again' }
+    }
+    // It may have been retried, deleted or removed while the Hub was asked.
+    if (this.jobs.get(job.jobId) !== job || job.state !== 'error') return { ok: true }
+
+    const stale: string[] = []
+    for (const f of job.files) {
+      if (planned.keep.has(f.path)) continue
+      let final: string
+      try {
+        final = job.finalPathFor(f.path)
+      } catch {
+        continue // a tampered snapshot path — never touch it
+      }
+      stale.push(final, `${final}.partial`)
+    }
+    const shared = this.sharedPaths(job)
+    if (stale.some((p) => shared.has(p))) {
+      return { ok: false, message: 'Another download in the list uses the same files — delete one of them, then retry' }
+    }
+    let discardedBytes = 0
+    const gone: string[] = []
+    for (const path of stale) {
+      const size = await sizeOf(path)
+      if (size !== null) {
+        try {
+          await unlink(path)
+        } catch (e) {
+          this.ledger.untrack(gone)
+          console.error('[hfgui] could not delete a file of the replaced version:', e)
+          return {
+            ok: false,
+            message: `Couldn’t delete the old version of ${basename(path)} — check the folder’s permissions in Finder, then retry`
+          }
+        }
+        discardedBytes += size
+      }
+      gone.push(path)
+    }
+    this.ledger.untrack(gone)
+    // Deleted or retried while the old files went: its record is no longer ours to change.
+    if (this.jobs.get(job.jobId) !== job || job.state !== 'error') return { ok: true }
+    job.rebase(latest.revision, planned.files, planned.keep)
+    return { ok: true, latest: { revision: latest.revision, discardedBytes } }
   }
 
   /** The unfinished job (other than `except`) already writing any of these files. */

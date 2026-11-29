@@ -32,6 +32,7 @@ const HOSTS = new Set(['huggingface.co', 'www.huggingface.co', 'hf.co', 'www.hf.
  * `models` is handled separately — it is a valid prefix for a model URL.
  */
 const NON_MODEL_ROUTES = new Set([
+  'api',
   'datasets',
   'spaces',
   'collections',
@@ -112,8 +113,9 @@ export function parseModelRef(input: string): ModelRef | null {
   // huggingface.co/models/org/model is the same page as huggingface.co/org/model.
   if (fromUrl && segments[0].toLowerCase() === 'models') segments.shift()
 
-  if (NON_MODEL_ROUTES.has(segments[0].toLowerCase())) return null
+  // Checked first: the Hub's own model list (huggingface.co/models) leaves nothing.
   if (segments.length < 2) return null
+  if (NON_MODEL_ROUTES.has(segments[0].toLowerCase())) return null
 
   const repoId = `${segments[0]}/${segments[1]}`
   if (!isValidRepoId(repoId)) return null

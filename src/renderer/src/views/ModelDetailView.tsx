@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { defaultDestination } from '@shared/destinationRules'
+import { availableDestinations, defaultDestination } from '@shared/destinationRules'
 import { formatParams } from '@shared/fit'
 import { formatBytes, formatCount, relativeTime } from '@shared/format'
 import { groupGgufFiles, type QuantGroup } from '@shared/quant'
@@ -89,8 +89,8 @@ function ResolveError({
           {!missing
             ? error.message
             : hasToken
-              ? "Isn't reachable. Check the spelling — or your token may not have access to it."
-              : "Isn't reachable. Check the spelling; if it's a private or gated repo you'll need a token."}
+              ? 'Hugging Face has no model by this name that your token can see. Check the spelling.'
+              : 'Hugging Face has no public model by this name. Check the spelling — a private or gated one needs a token.'}
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="flex-row flex-wrap justify-center">
@@ -111,7 +111,7 @@ function ResolveError({
         )}
         {missing && !hasToken && (
           <Button size="sm" variant="outline" onClick={() => openTokenDialog(true)}>
-            <KeyRound /> Add a token
+            <KeyRound /> Add token
           </Button>
         )}
         <Button size="sm" variant="outline" onClick={() => openOnHub(repoId)}>
@@ -195,6 +195,9 @@ export function ModelDetailView() {
   const { data: destinations } = useDestinations()
   const { data: settings } = useSettings()
   const { data: tokenStatus } = useTokenStatus()
+  const installed = destinations ? availableDestinations(destinations) : []
+  const hasLmStudio = installed.some((d) => d.kind === 'lmstudio')
+  const hasExo = installed.some((d) => d.kind === 'exo')
 
   // Only this repo's jobs: subscribing to the whole map re-rendered the sheet
   // on every progress tick of every download.
@@ -420,7 +423,7 @@ export function ModelDetailView() {
                     <AlertDescription>
                       {treeGated
                         ? 'This gated model needs an accepted license and a token (Settings → Hugging Face).'
-                        : `Could not load files: ${(tree.error as Error).message}`}
+                        : `Couldn’t load files: ${(tree.error as Error).message}`}
                     </AlertDescription>
                   </Alert>
                 ) : gguf && gguf.groups.length > 0 ? (
@@ -487,10 +490,14 @@ export function ModelDetailView() {
                 )}
               </SheetSection>
 
-              <p className="mt-auto text-xs leading-relaxed text-muted-foreground">
-                Finished LM Studio downloads get an Open in LM Studio button — no relaunch needed. exo
-                models register automatically and appear in its dashboard.
-              </p>
+              {/* Only about the apps that are on this Mac: hfgui never pushes them. */}
+              {(hasLmStudio || hasExo) && (
+                <p className="mt-auto text-xs leading-relaxed text-muted-foreground">
+                  {hasLmStudio && 'Finished LM Studio downloads get an Open in LM Studio button — no relaunch needed.'}
+                  {hasLmStudio && hasExo && ' '}
+                  {hasExo && 'exo models register automatically and appear in its dashboard.'}
+                </p>
+              )}
             </div>
           </>
         )}

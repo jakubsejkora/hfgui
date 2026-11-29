@@ -8,7 +8,7 @@ description: Build and drive the hfgui Electron app under Playwright to verify c
 Build, then drive the packaged output with playwright-core (already a devDependency):
 
 ```bash
-export PATH="$HOME/.local/node/bin:$PATH"   # no system Node on this machine
+export PATH="$HOME/.local/node/bin:$PATH"   # only if Node isn't on PATH (a local install there)
 npm run build                                # electron-vite → out/
 node scripts/screenshot.mjs /tmp/shots both  # every page, dark + light (seeded, see below)
 node scripts/e2e.mjs                         # full download flow (real HF API)
@@ -28,12 +28,13 @@ Only packaged builds update, so under the drivers (`Electron out/main`) the stat
 toast once per version (`app-update-toast-restart`). Settings → About has
 `app-update-status`, `app-update-check` and `app-update-settings-restart`. With downloads busy,
 restarting opens an alertdialog first (`app-update-restart-confirm`). For the real thing,
-run `npm run build && npm run e2e:update -- [shotDir]`. It takes several minutes, needs the Developer ID
-identity, builds and signs two throwaway `hfgui-update-test` apps (own bundle id, profile at
+run `npm run build && npm run e2e:update -- [shotDir]`. It takes several minutes, needs a Developer ID
+Application identity in the keychain (see `docs/RELEASING.md`), builds and signs two throwaway `hfgui-update-test` apps (own bundle id, profile at
 `~/Library/Application Support/hfgui-update-test`, deleted at the end), serves the newer
 from a local feed, restarts mid-download, and checks the relaunched copy resumed it. The
 release pipeline's dry run is `APPLE_KEYCHAIN_PROFILE=hfgui npm run release -- --no-upload`
-(add `--allow-dirty` for uncommitted work). It notarizes for real (minutes) and never
+(`hfgui` is the notarytool profile `docs/RELEASING.md` sets up; add `--allow-dirty` for
+uncommitted work). It notarizes for real (minutes) and never
 uploads.
 
 `screenshot.mjs` shoots Overview, Discover, Browse (grid and table), the model sheet,
@@ -48,8 +49,8 @@ Custom drivers: copy the launch block from `scripts/screenshot.mjs` — it runs
 `node_modules/electron/dist/Electron.app/Contents/MacOS/Electron out/main/index.js`
 with `HFGUI_USER_DATA_DIR` pointed at a `mkdtempSync` dir (pre-seed
 `settings.json` there with `{"customDir": "/tmp"}` so no native dialog opens). Any driver
-that downloads must click `destination-custom` and check the job's `jobDir` — LM Studio
-and exo are installed on this Mac and get auto-selected otherwise.
+that downloads must click `destination-custom` and check the job's `jobDir` — on a Mac
+where LM Studio or exo is installed, hfgui auto-selects it otherwise.
 
 **First-run welcome.** A profile with no `settings.json` opens on the welcome screen
 (`data-testid="onboarding"`), which covers the whole app. Any seeded `settings.json` counts
@@ -67,11 +68,11 @@ in `<jobDir>@<new rev7>`, then moves into `jobDir` file by file; kept, the old v
 files move to `<jobDir>@<old rev7>`. Updates (any size) and downloads with under 256 MB left
 skip the slot limit and don't take a slot, so a test update runs even while big downloads
 hold every slot and more wait in the queue. Never run a driver on a copy
-of the real `downloads.json` from here on: launch-time cleanup (duplicate updates, unfinished
+of a real `downloads.json`: launch-time cleanup (duplicate updates, unfinished
 moves) acts on the folders it names. To test without the real Hub, rewrite main's fetch to a local server
 (`app.evaluate` replacing `https://huggingface.co/`) that answers `/api/models/{repo}`
 (`{sha}`), `/api/models/{repo}/tree/{sha}` (files with `oid`, and `lfs.oid` for big ones)
-and `/{repo}/resolve/{sha}/{path}`; see `.context/verify-updates.mjs` if it's still around.
+and `/{repo}/resolve/{sha}/{path}`; a local, untracked `.context/verify-updates.mjs` does this, if your checkout has one.
 
 Gotchas:
 
@@ -93,7 +94,9 @@ Gotchas:
   `getJobs()`, `getUi()`, `openRef(text)`, `beginDrag(model)` / `endDrag()` /
   `getDragModel()`, `dropModel(model, kind)`, `refreshSettings()`, `setAppUpdate(status)`,
   `setMemoryGB(gb)` (see the app as on a Mac with that much memory — fit hints and
-  Discover's picks; this Mac has 512 GB, so use it to check small-Mac layouts).
+  Discover's picks; on a Mac with lots of memory, use it to check small-Mac layouts).
+  The hooks exist in a run from source (what every driver here launches); a packaged
+  build installs them only when started with `HFGUI_TEST_HOOKS=1`, as `e2e-update.mjs` does.
 - Useful selectors: `[data-testid="model-grid"] > button` (the grid's direct children must
   stay `<button draggable>` elements), `model-table`, `layout-grid` / `layout-table`,
   `overview-picks` (Overview's recommendations, `> button` children), Discover's
@@ -105,7 +108,7 @@ Gotchas:
   `nav-{view}`, `[data-testid="search-input"]`,
   `[data-testid^="download-"]`, `destination-{kind}` (radio items), `omnibox-open`,
   `clipboard-chip`, `sheet-error` (+ `data-error-code`), `downloads-dock`,
-  `drop-target-{kind}` (only for places that exist on this Mac, like `destination-*`),
+  `drop-target-{kind}` (only for places that exist on the Mac, like `destination-*`),
   `system-stats` (sidebar), `#guide-{section}` (Guide cards: `how`, `formats`, `sizes`,
   `location`, `running`, `gated`, `space`), `cancel-{jobId}` / `dock-stop-{jobId}` →
   `cancel-confirm` (cancelling asks first once bytes have landed).

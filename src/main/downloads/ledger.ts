@@ -1,6 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from 'fs/promises'
+import { mkdir, readFile, rename } from 'fs/promises'
 import { dirname } from 'path'
-import { isInside } from './storage'
+import { isInside, writeDurably } from './storage'
 
 export interface LedgerEntry {
   /** A file hfgui writes for a download: a finished file or its .partial. */
@@ -91,7 +91,7 @@ export class IncompleteFilesLedger {
       .catch(() => {})
       .then(async () => {
         await mkdir(dirname(this.file), { recursive: true })
-        await writeFile(`${this.file}.tmp`, data, 'utf8')
+        await writeDurably(`${this.file}.tmp`, data)
         await rename(`${this.file}.tmp`, this.file)
       })
     this.writing = write

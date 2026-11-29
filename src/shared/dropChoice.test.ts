@@ -52,6 +52,14 @@ describe('planDrop', () => {
     ])
   })
 
+  it('sends an MLX repo too big for this Mac to the sheet', () => {
+    const tree = [file('model-00001-of-00002.safetensors', 40 * GB), file('model-00002-of-00002.safetensors', 25 * GB)]
+    expect(planDrop({ format: 'mlx', tree, modelName: 'gpt-oss-120b', ramBytes: 16 * GB })).toEqual({
+      kind: 'open-details',
+      reason: 'nothing-fits'
+    })
+  })
+
   it('bows out when a repo has no complete group', () => {
     const tree = [file('model-00001-of-00003.gguf', 2 * GB)]
     expect(planDrop({ format: 'gguf', tree, modelName: 'm', ramBytes: 64 * GB })).toEqual({

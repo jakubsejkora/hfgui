@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DownloadJobSnapshot } from '@shared/types'
 import { Persistence, restoreSnapshot } from './persistence'
 
@@ -79,8 +79,39 @@ describe('Persistence', () => {
   it('loads only the usable entries of a damaged file', async () => {
     const file = join(dir, 'downloads.json')
     await writeFile(file, JSON.stringify([snapshot(), null, { jobId: 'x' }]))
-    const loaded = await new Persistence(file).load()
-    expect(loaded.map((s) => s.jobId)).toEqual(['job_1'])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const loaded = await new Persistence(file).load()
+      expect(loaded.map((s) => s.jobId)).toEqual(['job_1'])
+      expect(warn).toHaveBeenCalledTimes(2)
+      expect(warn).toHaveBeenCalledWith('[hfgui] skipping an unreadable entry in downloads.json')
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
+  it('sets an unreadable file aside rather than saving over it', async () => {
+    const file = join(dir, 'downloads.json')
+    const torn = JSON.stringify([snapshot()]).slice(0, 40)
+    await writeFile(file, torn)
+    const p = new Persistence(file)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      expect(await p.load()).toEqual([])
+      expect(warn).toHaveBeenCalledWith(`[hfgui] could not read ${file}; kept it as ${file}.unreadable`)
+    } finally {
+      warn.mockRestore()
+    }
+    // The next save writes the (empty) list; the user's old one must survive it.
+    p.bind(() => [])
+    await p.flush()
+    expect(await readFile(`${file}.unreadable`, 'utf8')).toBe(torn)
+  })
+
+  it('starts empty without setting anything aside when there is no file yet', async () => {
+    const file = join(dir, 'downloads.json')
+    expect(await new Persistence(file).load()).toEqual([])
+    await expect(readFile(`${file}.unreadable`, 'utf8')).rejects.toThrow()
   })
 
   it('keeps saving after a write fails', async () => {

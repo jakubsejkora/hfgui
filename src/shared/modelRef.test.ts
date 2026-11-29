@@ -71,6 +71,15 @@ describe('parseModelRef', () => {
     expect(parseModelRef(input)).toBeNull()
   })
 
+  it('turns down the Hub pages that list models, rather than throwing', () => {
+    // Typed or pasted into the omnibox, these reach parseModelRef during render.
+    expect(parseModelRef('https://huggingface.co/models')).toBeNull()
+    expect(parseModelRef('https://huggingface.co/models?other=gguf&sort=trending')).toBeNull()
+    expect(parseModelRef('huggingface.co/models')).toBeNull()
+    expect(parseModelRef('hf.co/models/')).toBeNull()
+    expect(parseModelRef('https://huggingface.co/api/models/org/model')).toBeNull()
+  })
+
   it('marks URLs and bare ids differently', () => {
     expect(parseModelRef('https://hf.co/org/model')!.fromUrl).toBe(true)
     expect(parseModelRef('org/model')!.fromUrl).toBe(false)

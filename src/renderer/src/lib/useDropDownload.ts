@@ -11,7 +11,7 @@ import { useUiStore } from './uiStore'
 const OPEN_DETAILS_MESSAGE: Record<string, string> = {
   'tree-not-loaded': 'Still reading the file list — pick a download below.',
   'unknown-format': 'This repo has several formats — pick the files you want.',
-  'nothing-fits': "None of these fit this Mac's memory — here are the sizes.",
+  'nothing-fits': 'None of these fit this Mac’s memory — here are the sizes.',
   'no-complete-group': 'No complete download in this repo — here is what it contains.'
 }
 
