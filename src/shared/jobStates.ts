@@ -87,9 +87,11 @@ export const ERROR_COPY: Record<DownloadErrorCode, { title: string; hint: string
     title: 'Needs a Hugging Face token',
     hint: 'Accept the model’s license on huggingface.co, add a token, then retry.'
   },
+  // The repo is still there (a missing one answers 401): the version this
+  // download pinned is what went, replaced by a newer one. Retry moves to it.
   'not-found': {
-    title: 'No longer on Hugging Face',
-    hint: 'The repo changed after this download started. Check it on Hugging Face.'
+    title: 'Changed on Hugging Face',
+    hint: 'A newer version replaced this one. Retry to download it.'
   },
   'disk-full': {
     title: 'Not enough disk space',

@@ -39,6 +39,22 @@ export default defineConfig({
       // woff2 (Inter latin, ~48 KB) as a data: URI sidesteps that entirely.
       assetsInlineLimit: 96 * 1024
     },
-    plugins: [react(), tailwindcss()]
+    plugins: [
+      react(),
+      tailwindcss(),
+      {
+        // Dev needs inline scripts (React refresh) and the dev server's
+        // localhost sockets; the built page uses neither, so it doesn't allow them.
+        name: 'hfgui-production-csp',
+        apply: 'build',
+        transformIndexHtml(html) {
+          const tightened = html
+            .replace("script-src 'self' 'unsafe-inline';", "script-src 'self';")
+            .replace(' ws://localhost:* http://localhost:*;', ';')
+          if (tightened === html) throw new Error('index.html CSP changed: update hfgui-production-csp')
+          return tightened
+        }
+      }
+    ]
   }
 })

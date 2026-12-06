@@ -7,6 +7,23 @@ files:
   - out/**
   - '!node_modules/**'
 npmRebuild: false
+# Licence texts, readable in the installed app's Contents/Resources.
+extraResources:
+  - LICENSE
+  - THIRD_PARTY_NOTICES.md
+# What the signed binary agrees to run: never as plain Node (ELECTRON_RUN_AS_NODE),
+# no NODE_OPTIONS or --inspect, and only this app's own asar, checked against
+# the hash sealed into the signature.
+electronFuses:
+  # Flipping a fuse breaks the bundle's ad-hoc signature, and Apple silicon kills an
+  # app whose signature doesn't hold. A build without a signing identity is signed
+  # ad hoc again; a release build is signed with the Developer ID after this step.
+  resetAdHocDarwinSignature: true
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
 mac:
   # Rendered from build/icon.svg by `npm run icon`.
   icon: build/icon.icns

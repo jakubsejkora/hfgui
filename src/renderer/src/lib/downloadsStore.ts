@@ -27,6 +27,9 @@ function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return rest
 }
 
+/** Jobs removed while the first list was in flight: that list may still hold them. */
+const removedDuringHydrate = new Set<string>()
+
 export const useDownloadsStore = create<DownloadsState>((set, get) => ({
   jobs: {},
   progress: {},
@@ -36,7 +39,8 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
     try {
       const list = await window.hfgui.listDownloads()
       const listed: Record<string, DownloadJobSnapshot> = {}
-      for (const snap of list) listed[snap.jobId] = snap
+      for (const snap of list) if (!removedDuringHydrate.has(snap.jobId)) listed[snap.jobId] = snap
+      removedDuringHydrate.clear()
       // An event that raced ahead of the list is newer than the list's copy.
       set((s) => ({ jobs: { ...listed, ...s.jobs }, hydrated: true }))
     } catch {
@@ -55,6 +59,7 @@ export const useDownloadsStore = create<DownloadsState>((set, get) => ({
       return
     }
     if (ev.type === 'removed') {
+      if (!get().hydrated) removedDuringHydrate.add(ev.jobId)
       set((s) => ({ jobs: without(s.jobs, ev.jobId), progress: without(s.progress, ev.jobId) }))
       return
     }

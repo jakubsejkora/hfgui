@@ -44,6 +44,7 @@ const api: HfguiApi = {
   getAppUpdate: () => ipcRenderer.invoke(IPC.getAppUpdate),
   checkAppUpdate: () => ipcRenderer.invoke(IPC.checkAppUpdate),
   installAppUpdate: () => ipcRenderer.invoke(IPC.installAppUpdate),
+  testHooksEnabled: () => ipcRenderer.invoke(IPC.testHooks),
   onAppUpdate: (cb) => {
     const listener = (_e: Electron.IpcRendererEvent, status: AppUpdateStatus): void => cb(status)
     ipcRenderer.on(IPC.appUpdateEvent, listener)

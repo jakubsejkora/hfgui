@@ -228,11 +228,6 @@ function DefaultDestinationRow({ available }: { available: DestinationInfo[] }) 
   )
 }
 
-/** "LM Studio and exo", "exo"… — whichever apps aren't on this Mac. */
-function joinNames(names: string[]): string {
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0]
-}
-
 function WhereModelsGo() {
   const { data: destinations } = useDestinations()
   const openGuide = useUiStore((s) => s.openGuide)
@@ -266,8 +261,8 @@ function WhereModelsGo() {
         <>
           <Separator />
           <p className="px-5 py-3 text-xs text-muted-foreground">
-            {joinNames(missing)} {missing.length > 1 ? 'show' : 'shows'} up here if you install{' '}
-            {missing.length > 1 ? 'them' : 'it'}.{' '}
+            {/* Neutral on purpose: hfgui never pushes apps on people who don't have them. */}
+            Apps hfgui can save into show up here once they’re on this Mac.{' '}
             <Button variant="link" size="xs" className="h-auto px-0 text-xs" onClick={() => openGuide('running')}>
               Ways to run a model
             </Button>
@@ -646,7 +641,7 @@ export function SettingsView() {
 
         <SettingsSection
           title="About"
-          description="hfgui downloads models from Hugging Face to this Mac: into your models folder, or straight into LM Studio and exo if you use them."
+          description="hfgui downloads models from Hugging Face to this Mac: into your models folder, or straight into the apps you run them in."
         >
           <Row title="Version" control={<span className="font-mono text-sm text-muted-foreground">{__APP_VERSION__}</span>} />
           <Separator />

@@ -1,6 +1,7 @@
-import { mkdir, readFile, rename, writeFile } from 'fs/promises'
+import { mkdir, readFile, rename } from 'fs/promises'
 import { dirname } from 'path'
 import type { DownloadErrorCode, DownloadJobSnapshot, JobState } from '@shared/types'
+import { writeDurably } from './storage'
 
 const JOB_STATES: ReadonlySet<string> = new Set<JobState>([
   'queued',
@@ -109,10 +110,14 @@ export class Persistence {
     let parsed: unknown
     try {
       parsed = JSON.parse(await readFile(this.file, 'utf8'))
-    } catch {
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') await this.setAside()
       return []
     }
-    if (!Array.isArray(parsed)) return []
+    if (!Array.isArray(parsed)) {
+      await this.setAside()
+      return []
+    }
     const restored: DownloadJobSnapshot[] = []
     for (const entry of parsed) {
       const snap = restoreSnapshot(entry)
@@ -120,6 +125,15 @@ export class Persistence {
       else console.warn('[hfgui] skipping an unreadable entry in downloads.json')
     }
     return restored
+  }
+
+  /**
+   * The list couldn't be read, so this launch starts empty — and its first
+   * save would overwrite the user's downloads for good. Keep the file beside.
+   */
+  private async setAside(): Promise<void> {
+    console.warn(`[hfgui] could not read ${this.file}; kept it as ${this.file}.unreadable`)
+    await rename(this.file, `${this.file}.unreadable`).catch(() => {})
   }
 
   bind(getSnapshots: () => DownloadJobSnapshot[]): void {
@@ -150,7 +164,7 @@ export class Persistence {
       .then(async () => {
         await mkdir(dirname(this.file), { recursive: true })
         const tmp = `${this.file}.tmp`
-        await writeFile(tmp, data, 'utf8')
+        await writeDurably(tmp, data)
         await rename(tmp, this.file)
       })
     this.writing = write

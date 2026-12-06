@@ -111,7 +111,7 @@ export function DownloadsView() {
     inProgress.length > 0 && `${inProgress.length} in progress`,
     speed > 0 && formatSpeed(speed),
     finished.length > 0 && `${finished.length} finished`,
-    failed.length > 0 && `${failed.length} need attention`,
+    failed.length > 0 && `${failed.length} ${failed.length === 1 ? 'needs' : 'need'} attention`,
     updateCount > 0 && `${updateCount} ${updateCount === 1 ? 'update' : 'updates'} available`,
     heldBytes > 0 && `${formatBytes(heldBytes)} held by unfinished downloads`
   ].filter(Boolean)

@@ -17,7 +17,7 @@ vi.mock('./resolve', async (importOriginal) => {
   }
 })
 
-import { DownloadJob, type JobDeps } from './job'
+import { DownloadJob, sleep, type JobDeps } from './job'
 
 const SLOW_SIZE = 4 * 1024 * 1024
 
@@ -219,7 +219,14 @@ describe('DownloadJob retries', () => {
     )
     await job.run()
     expect(job.error?.code).toBe('checksum-mismatch')
-    // Five retries, not fifty full re-downloads.
-    expect(requests).toBe(6)
+    // Each retry fetches the whole file again; one rules out a fluke.
+    expect(requests).toBe(2)
   })
 })
+
+describe('retry backoff', () => {
+  it('ends at once when the download was already stopped', async () => {
+    await expect(sleep(60_000, AbortSignal.abort())).rejects.toThrow('Aborted')
+  }, 1000)
+})
+

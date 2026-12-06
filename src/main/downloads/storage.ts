@@ -1,4 +1,4 @@
-import { readdir, rmdir, stat, unlink } from 'fs/promises'
+import { open, readdir, rmdir, stat, unlink } from 'fs/promises'
 import { dirname, sep } from 'path'
 
 export async function sizeOf(path: string): Promise<number | null> {
@@ -39,5 +39,19 @@ export async function pruneEmptyDirs(start: string, stopAt: string): Promise<voi
       return
     }
     dir = dirname(dir)
+  }
+}
+
+/**
+ * Write a file, flushed to the disk before the caller renames it into place:
+ * after a power cut, an unsynced write and rename can leave the file empty.
+ */
+export async function writeDurably(path: string, data: string): Promise<void> {
+  const fh = await open(path, 'w')
+  try {
+    await fh.writeFile(data, 'utf8')
+    await fh.sync()
+  } finally {
+    await fh.close()
   }
 }

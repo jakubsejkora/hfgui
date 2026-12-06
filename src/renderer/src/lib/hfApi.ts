@@ -86,18 +86,47 @@ export class HfApiError extends Error {
   }
 }
 
+/** A stalled connection would otherwise leave the page loading for good. */
+const TIMEOUT_MS = 30_000
+
 async function hfFetch(url: string): Promise<Response> {
-  const res = await fetch(url)
+  let res: Response
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) })
+  } catch (err) {
+    const timedOut = (err as Error | null)?.name === 'TimeoutError'
+    throw new HfApiError(
+      0,
+      timedOut
+        ? 'Hugging Face did not answer in time — check your connection and try again'
+        : 'Could not reach Hugging Face — check your internet connection'
+    )
+  }
   if (!res.ok) {
+    // Gated repos list their info and files openly; the Hub answers 401 for a
+    // repo that doesn't exist or is private to someone else.
     const message =
       res.status === 429
         ? 'Hugging Face rate limit reached — try again in a few minutes'
-        : res.status === 401 || res.status === 403
-          ? 'This model is gated — accept its license on huggingface.co and add your token in Settings (or your token may lack access)'
-          : `Hugging Face API error (HTTP ${res.status})`
+        : res.status === 401
+          ? 'Not found on Hugging Face (HTTP 401) — check the name; a private repo needs a token with access in Settings'
+          : res.status === 403
+            ? 'This model is gated — accept its license on huggingface.co and add your token in Settings (or your token may lack access)'
+            : res.status === 404
+              ? 'Not found on Hugging Face (HTTP 404)'
+              : `Hugging Face API error (HTTP ${res.status})`
     throw new HfApiError(res.status, message)
   }
   return res
+}
+
+/** A proxy or a Wi-Fi login page can answer with a web page instead of the Hub's JSON. */
+async function readJson(res: Response, list = false): Promise<unknown> {
+  const body = await res.json().catch(() => undefined)
+  if (body == null || typeof body !== 'object' || (list && !Array.isArray(body))) {
+    throw new HfApiError(0, 'Hugging Face sent an answer hfgui could not read — check your connection and try again')
+  }
+  return body
 }
 
 function parseNextLink(link: string | null): string | null {
@@ -255,7 +284,7 @@ export async function searchModels(
     url = `${API}/api/models?${params}`
   }
   const res = await hfFetch(url)
-  const raw = (await res.json()) as unknown[]
+  const raw = (await readJson(res, true)) as unknown[]
   return {
     models: raw.map(toSummary),
     nextUrl: parseNextLink(res.headers.get('Link'))
@@ -267,12 +296,12 @@ export async function getModelSummary(repoId: string): Promise<ModelSummary> {
   const params = new URLSearchParams()
   for (const e of EXPAND) params.append('expand[]', e)
   const res = await hfFetch(`${API}/api/models/${repoId}?${params}`)
-  return toSummary(await res.json())
+  return toSummary(await readJson(res))
 }
 
 export async function getModel(repoId: string): Promise<ModelDetail> {
   const res = await hfFetch(`${API}/api/models/${repoId}`)
-  const raw: any = await res.json()
+  const raw: any = await readJson(res)
   const { author, name } = splitRepoId(raw.id ?? repoId)
   const tags: string[] = raw.tags ?? []
   return {
@@ -315,7 +344,7 @@ export async function getModelTree(repoId: string, revision: string): Promise<Tr
   const files: TreeFile[] = []
   while (url) {
     const res = await hfFetch(url)
-    const items: any[] = await res.json()
+    const items = (await readJson(res, true)) as any[]
     for (const item of items) {
       if (item.type === 'file') {
         files.push({

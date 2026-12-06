@@ -160,7 +160,7 @@ function Kpis() {
       </Kpi>
       <Kpi
         label="Memory"
-        value={system ? formatBytes(system.totalMemoryBytes) : '—'}
+        value={system ? `${macMemoryGB(system.totalMemoryBytes)} GB` : '—'}
         action={
           <IconTile>
             <Cpu />

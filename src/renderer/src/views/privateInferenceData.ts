@@ -43,7 +43,7 @@ export const USE_CASES: UseCase[] = [
       name: 'offtype',
       tagline: 'Private dictation',
       about:
-        'Local dictation everywhere you type — a Wisprflow alternative that also works from your iPhone and Apple Watch.',
+        'Local dictation everywhere you type — a Wispr Flow alternative that also works from your iPhone and Apple Watch.',
       url: null
     },
     modelNeeds:

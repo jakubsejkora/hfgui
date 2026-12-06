@@ -33,8 +33,14 @@ const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16000]
 const MAX_ATTEMPTS_PER_FILE = 50
 const PROGRESS_INTERVAL_MS = 250
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
+export function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    // A signal that has fired never fires again: waiting would hold up a pause
+    // or a cancel for the whole delay.
+    if (signal.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'))
+      return
+    }
     const t = setTimeout(() => {
       signal.removeEventListener('abort', onAbort)
       resolve()
@@ -50,7 +56,8 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 export class DownloadJob {
   readonly jobId: string
   readonly repoId: string
-  readonly revision: string
+  /** Changes only if the one it pinned vanishes from the Hub (see rebase). */
+  revision: string
   readonly displayName: string
   readonly format: DownloadRequest['format']
   readonly destination: DownloadRequest['destination']
@@ -255,9 +262,11 @@ export class DownloadJob {
         const delays = this.deps.retryDelaysMs ?? RETRY_DELAYS_MS
         let attempts = 0
         let streak = 0 // failed attempts in a row that moved nothing forward
+        let wholeFileMismatches = 0
         // downloadFile early-returns when the final file already exists.
         for (;;) {
           const before = file.bytesDone
+          let resumed = false
           try {
             await downloadFile({
               url: resolveUrl(this.repoId, this.revision, file.path),
@@ -275,6 +284,7 @@ export class DownloadJob {
               // sampler's baseline past them, or a file that already exists reads
               // as a TB/s burst with a 0 s ETA.
               onDiskBytes: (bytes) => {
+                resumed = bytes > 0
                 this.lastEmitBytes += Math.max(0, bytes - file.bytesDone)
               },
               onVerify: (done, total) => this.emitVerifying(done, total)
@@ -288,6 +298,10 @@ export class DownloadJob {
             // multi-hour file, not a failure streak. Only network drops count as
             // progress: a checksum or size mismatch throws the bytes away.
             if (err.code === 'network' && file.bytesDone > before) streak = 0
+            // A mismatch deletes the partial, so each retry fetches all of it
+            // again. A resumed file may have been spoiled on disk; a whole one
+            // wrong twice is the file itself, not worth another 40 GB.
+            if (err.code === 'checksum-mismatch' && !resumed && ++wholeFileMismatches > 1) throw err
             if (err.retryable && streak < delays.length && attempts < MAX_ATTEMPTS_PER_FILE) {
               await sleep(delays[streak], signal)
               streak++
@@ -367,8 +381,10 @@ export class DownloadJob {
       await this.runPromise
       return
     }
-    if (deletePartial) await this.cleanupPartials()
+    // Out of the queue before the awaits below, or a slot freeing up meanwhile
+    // starts it: a run of a cancelled (or deleted) download nobody can stop.
     this.setState('cancelled')
+    if (deletePartial) await this.cleanupPartials()
   }
 
   private async cleanupPartials(): Promise<void> {
@@ -424,6 +440,33 @@ export class DownloadJob {
       if ((await sizeOf(final)) !== f.size) return false
     }
     return true
+  }
+
+  /**
+   * Carry this unfinished download over to another revision of its repo, the
+   * one it pinned having gone from the Hub. Files in `keep` hold on to their
+   * progress — their bytes on disk are still right; the rest start from zero,
+   * and the caller has already deleted what they had.
+   */
+  rebase(
+    revision: string,
+    files: ReadonlyArray<{ path: string; size: number; sha256: string | null }>,
+    keep: ReadonlySet<string>
+  ): void {
+    const before = new Map(this.files.map((f) => [f.path, f]))
+    this.revision = revision
+    this.files = files.map((f) => {
+      const had = keep.has(f.path) ? before.get(f.path) : undefined
+      return {
+        path: f.path,
+        size: f.size,
+        sha256: f.sha256,
+        bytesDone: had ? Math.min(had.bytesDone, f.size) : 0,
+        state: had?.state === 'done' ? 'done' : 'pending'
+      }
+    })
+    this.deps.emit({ type: 'state', jobId: this.jobId, snapshot: this.snapshot() })
+    this.deps.persist()
   }
 
   /** After its data was deleted: start over from zero, and say so. */

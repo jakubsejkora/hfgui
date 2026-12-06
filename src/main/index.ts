@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, app, dialog, nativeTheme, session, shell } from 'electron'
+import { BrowserWindow, Notification, app, dialog, ipcMain, nativeTheme, session, shell } from 'electron'
 import { accessSync, constants } from 'fs'
 import { dirname, join, resolve } from 'path'
 import { IPC } from '@shared/ipc'
@@ -6,17 +6,22 @@ import { isBusy } from '@shared/jobStates'
 import { effectiveSpeedLimit } from '@shared/speedLimit'
 import { AppUpdates } from './appUpdater'
 import { registerModelWithExo } from './destinations/exoApi'
+import { devServerUrl } from './devServer'
 import { DownloadManager } from './downloads/manager'
 import { createElectronUpdater } from './electronUpdater'
+import { wantsHubToken } from './hubAuth'
 import { registerIpc } from './ipc'
 import { createNotifier, type DownloadNotice } from './notifications'
+import { userDataPath } from './profile'
 import { takeResumeMarker, writeResumeMarker } from './resumeMarker'
 import { SettingsStore } from './settings'
+import { testHooksEnabled } from './testHooks'
+import { SHUTDOWN_GRACE_MS, settleWithin } from './shutdown'
 
-// Deterministic userData for e2e runs.
-if (process.env.HFGUI_USER_DATA_DIR) {
-  app.setPath('userData', process.env.HFGUI_USER_DATA_DIR)
-}
+// Before the single-instance lock, which lives in this folder, and before
+// anything reads it.
+const userData = userDataPath(app.getPath('userData'), app.isPackaged)
+if (userData !== app.getPath('userData')) app.setPath('userData', userData)
 
 let manager: DownloadManager | null = null
 
@@ -148,15 +153,15 @@ function createWindow(): BrowserWindow {
   // Dropping a link onto a renderer navigates it by default, which would
   // replace the whole app with a web page and no way back. The renderer also
   // preventDefault()s drops; this is the backstop.
+  const devServer = devServerUrl(app.isPackaged)
   win.webContents.on('will-navigate', (event, url) => {
-    const devServer = process.env['ELECTRON_RENDERER_URL']
     if (devServer && url.startsWith(devServer)) return
     event.preventDefault()
     if (/^https?:\/\//i.test(url)) void shell.openExternal(url)
   })
 
-  if (process.env['ELECTRON_RENDERER_URL']) {
-    void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  if (devServer) {
+    void win.loadURL(devServer)
   } else {
     void win.loadFile(join(__dirname, '../renderer/index.html'))
   }
@@ -191,7 +196,7 @@ function patchHuggingFaceSession(settings: SettingsStore): void {
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: ['https://huggingface.co/api/*'] },
     (details, callback) => {
-      const token = settings.getToken()
+      const token = wantsHubToken(details.url, details.method) ? settings.getToken() : null
       if (token && !details.requestHeaders['Authorization']) {
         details.requestHeaders['Authorization'] = `Bearer ${token}`
       }
@@ -216,6 +221,12 @@ if (!gotLock) {
     if (await offerMoveToApplications()) return
     const settings = new SettingsStore(app.getPath('userData'))
     patchHuggingFaceSession(settings)
+    // Electron grants every permission a page asks for unless told otherwise.
+    // The window uses none of these; its Copy buttons need none of them.
+    const refused = new Set(['media', 'display-capture', 'geolocation', 'notifications', 'clipboard-read', 'midi', 'midiSysex'])
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) =>
+      callback(!refused.has(permission))
+    )
 
     // Drives the renderer's prefers-color-scheme; set before the window exists.
     nativeTheme.themeSource = settings.get().theme
@@ -251,6 +262,7 @@ if (!gotLock) {
     })
 
     registerIpc(manager, settings, appUpdates)
+    ipcMain.handle(IPC.testHooks, () => testHooksEnabled(app.isPackaged))
     // A damaged downloads.json must never cost the user their window: init()
     // used to throw here, before createWindow(), leaving a Dock icon and nothing else.
     try {
@@ -310,7 +322,7 @@ if (!gotLock) {
       event.preventDefault()
       const m = manager
       manager = null
-      void m.shutdown().finally(() => app.quit())
+      void settleWithin(m.shutdown(), SHUTDOWN_GRACE_MS).then(() => app.quit())
     }
   })
 }

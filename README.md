@@ -12,7 +12,7 @@
 
 <p align="center">
   <a href="https://github.com/jakubsejkora/hfgui/releases/latest"><b>Download for macOS</b></a>
-  &nbsp;·&nbsp; Apple silicon, macOS 12 or later &nbsp;·&nbsp; Free and open source
+  &nbsp;·&nbsp; Apple silicon, macOS 13 or later &nbsp;·&nbsp; Free and open source
 </p>
 
 ![hfgui's Discover page: a ladder of Mac memory sizes with the model each one gets, this Mac's pick, and what's popular from trusted publishers](docs/screenshot-discover.png)
@@ -39,8 +39,8 @@
 - **Model updates.** hfgui notices when a model you downloaded changes on the Hub,
   downloads only the files that changed, and lets you keep the old version or replace it.
 - **No dead disk space.** Cancelling deletes what a download wrote, and leftovers from
-  abandoned downloads are cleaned up in one click. hfgui only ever deletes files it wrote
-  itself.
+  abandoned downloads are cleaned up in one click. hfgui only deletes files it recorded
+  writing.
 - **Gated models.** Add a Hugging Face token once. It's stored encrypted and only ever sent
   to huggingface.co.
 - **A Guide** for people new to local models: GGUF or MLX, which size fits, where files
@@ -56,9 +56,9 @@ Every feature in detail: [docs/FEATURES.md](docs/FEATURES.md).
    [latest release](https://github.com/jakubsejkora/hfgui/releases/latest).
 2. Open it and drag **hfgui** to **Applications**.
 
-hfgui is signed and notarized by Apple: the first time, macOS just confirms you want to
-open an app from the internet. It needs a Mac with Apple silicon (M1 or later) and macOS 12
-Monterey or later.
+hfgui is signed with an Apple Developer ID and notarized by Apple: the first time, macOS
+just confirms you want to open an app from the internet. It needs a Mac with Apple silicon
+(M1 or later) and macOS 13 Ventura or later.
 
 ## Updates
 
@@ -93,11 +93,11 @@ About.
 
 ## Build from source
 
-You need Node.js 22 or newer.
+You need Node.js 22.12 or newer.
 
 ```sh
 npm install
-npm run dev        # run with hot reload
+npm run dev        # run it: the window hot-reloads; restart after main-process changes
 npm test           # unit tests
 npm run dist:mac   # a local build in dist/ (signed if you have a Developer ID)
 ```
@@ -110,11 +110,13 @@ notarized and published.
 
 Bug reports and pull requests are welcome — and so are model suggestions: Discover's picks
 live in [`src/shared/picks.ts`](src/shared/picks.ts). See [CONTRIBUTING.md](CONTRIBUTING.md), and
-[SECURITY.md](SECURITY.md) for reporting vulnerabilities privately.
+[SECURITY.md](SECURITY.md) for reporting vulnerabilities privately. Taking part means
+following the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-[MIT](LICENSE) © 2026 Jakub Sejkora
+[MIT](LICENSE) © 2026 Jakub Sejkora. Fonts, icons and components by others are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 hfgui is an independent project. It is not affiliated with or endorsed by Hugging Face,
 LM Studio or exo. Their names are trademarks of their respective owners.

@@ -8,6 +8,7 @@ import type {
   DownloadEvent,
   DownloadJobSnapshot,
   DownloadRequest,
+  ResumeResult,
   Settings,
   StartDownloadResult,
   StorageReport,
@@ -47,6 +48,7 @@ export const IPC = {
   getAppUpdate: 'hfgui:get-app-update',
   checkAppUpdate: 'hfgui:check-app-update',
   installAppUpdate: 'hfgui:install-app-update',
+  testHooks: 'hfgui:test-hooks',
   appUpdateEvent: 'hfgui:app-update-event'
 } as const
 
@@ -56,8 +58,11 @@ export type NavigateTarget = 'downloads' | 'settings'
 export interface HfguiApi {
   startDownload(req: DownloadRequest): Promise<StartDownloadResult>
   pauseDownload(jobId: string): Promise<void>
-  /** Refused (ok: false) when another download already owns the same files. */
-  resumeDownload(jobId: string): Promise<ActionResult>
+  /**
+   * Refused (ok: false) when another download already owns the same files.
+   * A download whose version has gone from the Hub goes on with the latest.
+   */
+  resumeDownload(jobId: string): Promise<ResumeResult>
   cancelDownload(jobId: string, opts?: { deletePartial?: boolean }): Promise<void>
   removeDownload(jobId: string): Promise<void>
   /** Re-attempt registering a completed exo download in exo's model list. */
@@ -109,4 +114,7 @@ export interface HfguiApi {
   installAppUpdate(): Promise<ActionResult>
   /** Returns an unsubscribe function. */
   onAppUpdate(cb: (status: AppUpdateStatus) => void): () => void
+
+  /** Whether this window installs its e2e hooks: a run from source does, a shipped build doesn't. */
+  testHooksEnabled(): Promise<boolean>
 }

@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, type CSSProperties } from 'react'
 import { defaultDestination } from '@shared/destinationRules'
 import { parseModelRef } from '@shared/modelRef'
@@ -45,6 +45,11 @@ export default function App() {
   const { data: settings, isError: settingsFailed } = useSettings()
   const invalidate = useInvalidate()
   const queryClient = useQueryClient()
+  const { data: testHooks } = useQuery({
+    queryKey: ['test-hooks'],
+    queryFn: () => window.hfgui.testHooksEnabled(),
+    staleTime: Infinity
+  })
   const scrollRoot = useRef<HTMLDivElement>(null)
   useTheme()
   useGlobalShortcuts()
@@ -85,8 +90,10 @@ export default function App() {
   }, [queryClient])
 
   // Hooks for driving the app in e2e tests. Each one calls the same code path
-  // the UI does, so a passing test means the real flow works.
+  // the UI does, so a passing test means the real flow works. A shipped build
+  // doesn't install them (see testHooksEnabled in main).
   useEffect(() => {
+    if (!testHooks) return
     ;(window as unknown as Record<string, unknown>).__hfguiTest = {
       openModel: (id: string) => useUiStore.getState().openModel(id),
       setView: (v: View) => useUiStore.getState().setView(v),
@@ -120,7 +127,7 @@ export default function App() {
         if (target) await dropDownload(model, target)
       }
     }
-  }, [destinations, settings, dropDownload, invalidate, queryClient])
+  }, [testHooks, destinations, settings, dropDownload, invalidate, queryClient])
 
   // First run: the welcome replaces the app until it's done. Settings are a
   // local read; until they arrive, show nothing rather than the wrong screen.

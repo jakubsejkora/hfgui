@@ -3,6 +3,20 @@
   "version": "0.2.0",
   "private": true,
   "description": "Find and download open models from Hugging Face on your Mac",
+  "keywords": [
+    "hugging-face",
+    "huggingface",
+    "llm",
+    "local-llm",
+    "gguf",
+    "mlx",
+    "model-downloader",
+    "lm-studio",
+    "exo",
+    "macos",
+    "apple-silicon",
+    "electron"
+  ],
   "main": "./out/main/index.js",
   "author": "Jakub Sejkora <jakub@sejkora.cz>",
   "license": "MIT",
@@ -13,6 +27,9 @@
   },
   "bugs": {
     "url": "https://github.com/jakubsejkora/hfgui/issues"
+  },
+  "engines": {
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "electron-vite dev",
@@ -51,7 +68,7 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.2.0",
-    "electron": "^43.1.1",
+    "electron": "^45.5.0",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "playwright-core": "^1.61.1",
@@ -61,7 +78,6 @@
     "vitest": "^4.1.10"
   },
   "allowScripts": {
-    "electron@43.1.1": true,
     "esbuild@0.25.12": true,
     "esbuild@0.28.1": true
   }
